@@ -11,6 +11,7 @@ const roots = [".vercel/output", ".output"];
 const assets = [
   "node_modules/@electric-sql/pglite/dist/pglite.data",
   "node_modules/@electric-sql/pglite/dist/pglite.wasm",
+  "node_modules/@electric-sql/pglite/dist/initdb.wasm",
 ];
 
 function walk(dir, hits) {
