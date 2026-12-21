@@ -549,6 +549,71 @@ export function autoAct(hand: Hand): Hand {
   return applyAction(hand, hand.toAct, { type: "fold" });
 }
 
+function preflopTier(hole: [Card, Card]): number {
+  const a = rv(hole[0]);
+  const b = rv(hole[1]);
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  const suited = hole[0][1] === hole[1][1];
+  const gap = hi - lo;
+  if (a === b) return hi >= 11 ? 4 : hi >= 8 ? 3 : 2;
+  if (hi === 14 && lo >= 11) return 4;
+  if (hi === 14 && lo >= 10) return suited ? 3 : 2;
+  if (hi >= 12 && lo >= 11) return suited ? 3 : 2;
+  if (suited && gap <= 2 && lo >= 6) return 2;
+  if (hi === 14 || (suited && hi >= 11)) return 1;
+  return 0;
+}
+
+function madeTier(hole: [Card, Card], board: Card[]): number {
+  if (board.length < 3) return preflopTier(hole);
+  const cat = unpack(bestScore([...hole, ...board])).cat;
+  if (cat >= 4) return 4;
+  if (cat >= 2) return 3;
+  if (cat === 1) return 2;
+  const high = Math.max(...board.map(rv));
+  return rv(hole[0]) > high || rv(hole[1]) > high ? 1 : 0;
+}
+
+/** A legal action for a house computer. Never checks out of turn. */
+export function botDecision(hand: Hand, rng: () => number = Math.random): Action {
+  const seat = hand.toAct;
+  if (seat == null || hand.settled) return { type: "check" };
+  const legal = legalActions(hand, seat);
+  if (!legal) return { type: "check" };
+  const me = seatBy(hand, seat);
+  const facing = legal.call;
+  const pot = Math.max(hand.bb, potSize(hand));
+  const tier = madeTier(me.hole, hand.board);
+  const price = facing / (pot + Math.max(facing, 1));
+
+  if (legal.minTo != null) {
+    const raise =
+      tier >= 4 ||
+      (tier === 3 && rng() < 0.72) ||
+      (tier === 2 && facing === 0 && rng() < 0.5) ||
+      (tier <= 1 && facing === 0 && rng() < 0.14);
+    if (raise) {
+      const frac = tier >= 4 ? 0.95 : tier === 3 ? 0.7 : 0.5;
+      const bump = Math.max(hand.bb, Math.round((pot + facing) * frac));
+      const raw = hand.currentBet === 0 ? me.streetCommit + bump : hand.currentBet + bump;
+      const to = Math.round(Math.min(legal.maxTo, Math.max(legal.minTo, raw)));
+      if (to > me.streetCommit && to <= legal.maxTo) return { type: "raiseTo", to };
+    }
+  }
+
+  if (facing === 0 && legal.check) return { type: "check" };
+  const call =
+    tier >= 3 ||
+    (tier === 2 && price <= 0.4) ||
+    (tier === 1 && price <= 0.25) ||
+    (tier === 0 && price <= 0.15 && rng() < 0.35);
+  if (call && facing > 0) return { type: "call" };
+  if (legal.fold) return { type: "fold" };
+  if (legal.check) return { type: "check" };
+  return { type: "call" };
+}
+
 export function potSize(hand: Hand): number {
   return hand.seats.reduce((sum, s) => sum + s.totalCommit, 0);
 }

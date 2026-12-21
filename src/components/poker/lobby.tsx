@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { createPrivate, fetchLobby, joinTable, type LobbyView } from "@/lib/poker/api";
+import { addComputer, createPrivate, fetchLobby, joinTable, type LobbyView } from "@/lib/poker/api";
 import { fmt, savedName, saveName, sessionToken } from "@/lib/poker/format";
 import { BottomNav, NameDialog } from "./ui";
 
 const FALLBACK: LobbyView["tables"] = [
-  { code: "high-rollers", name: "High Rollers", sb: 500, bb: 1000, buyIn: 100000, seated: 0, max: 9 },
-  { code: "night-owls", name: "Night Owls", sb: 50, bb: 100, buyIn: 2000, seated: 0, max: 9 },
-  { code: "quick-fold", name: "Quick Fold", sb: 25, bb: 50, buyIn: 1000, seated: 0, max: 6 },
-  { code: "the-regulars", name: "The Regulars", sb: 10, bb: 20, buyIn: 400, seated: 0, max: 9 },
-  { code: "beginners", name: "Beginners", sb: 5, bb: 10, buyIn: 200, seated: 0, max: 6 },
+  { code: "high-rollers", name: "High Rollers", sb: 500, bb: 1000, buyIn: 100000, seated: 0, max: 6 },
+  { code: "fifty", name: "The Fifty", sb: 250, bb: 500, buyIn: 50000, seated: 0, max: 6 },
+  { code: "the-ten", name: "The Ten", sb: 50, bb: 100, buyIn: 10000, seated: 0, max: 6 },
 ];
 
 export function LobbyScreen() {
@@ -17,7 +15,7 @@ export function LobbyScreen() {
   const [view, setView] = useState<LobbyView | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<null | { code?: string; create?: boolean }>(null);
+  const [pending, setPending] = useState<null | { code?: string; create?: boolean; computer?: boolean }>(null);
 
   useEffect(() => {
     let stop = false;
@@ -38,10 +36,11 @@ export function LobbyScreen() {
     };
   }, []);
 
-  const go = async (target: string, nickname: string) => {
+  const go = async (target: string, nickname: string, computer = false) => {
     setError("");
     try {
-      await joinTable({ data: { token: sessionToken(), code: target, nickname } });
+      if (computer) await addComputer({ data: { token: sessionToken(), code: target, nickname } });
+      else await joinTable({ data: { token: sessionToken(), code: target, nickname } });
       saveName(nickname);
       await navigate({ to: "/table/$code", params: { code: target.toLowerCase() } });
     } catch (err) {
@@ -60,11 +59,11 @@ export function LobbyScreen() {
     }
   };
 
-  const ask = (next: { code?: string; create?: boolean }) => {
+  const ask = (next: { code?: string; create?: boolean; computer?: boolean }) => {
     const name = savedName();
     if (name) {
       if (next.create) void openPrivate(name);
-      else if (next.code) void go(next.code, name);
+      else if (next.code) void go(next.code, name, Boolean(next.computer));
       return;
     }
     setPending(next);
@@ -79,10 +78,13 @@ export function LobbyScreen() {
           <h1 className="screen-title">Lobby</h1>
           <div>
             <p className="chips-label">CHIPS</p>
-            <p className="chips-value">{view ? fmt(view.bankroll) : "24,500"}</p>
+            <p className="chips-value">{view ? fmt(view.bankroll) : "100,000"}</p>
           </div>
         </header>
         <div className="rule-gold" />
+        <p className="house-note">
+          {view ? view.houseSeated : 0}/{view?.houseMax ?? 6} seated · six players in the whole room
+        </p>
         <p className="flash">{error}</p>
         {tables.map((table) => (
           <div key={table.code}>
@@ -91,12 +93,17 @@ export function LobbyScreen() {
               <span className="seat-count">
                 {table.seated}/{table.max}
               </span>
-              <button className="join" onClick={() => ask({ code: table.code })}>
-                Join
-              </button>
               <p className="table-meta">
                 Blinds {fmt(table.sb)} / {fmt(table.bb)} · Buy-in {fmt(table.buyIn)}
               </p>
+              <div className="row-actions">
+                <button className="join ghost" onClick={() => ask({ code: table.code, computer: true })}>
+                  Computer
+                </button>
+                <button className="join" onClick={() => ask({ code: table.code })}>
+                  Join
+                </button>
+              </div>
             </article>
             <div className="hairline" />
           </div>
@@ -132,13 +139,13 @@ export function LobbyScreen() {
         <NameDialog
           initial=""
           title="Your name"
-          action={pending.create ? "Open" : "Join"}
+          action={pending.create ? "Open" : pending.computer ? "Deal" : "Join"}
           onClose={() => setPending(null)}
           onSubmit={(name) => {
             const next = pending;
             setPending(null);
             if (next.create) void openPrivate(name);
-            else if (next.code) void go(next.code, name);
+            else if (next.code) void go(next.code, name, Boolean(next.computer));
           }}
         />
       ) : null}

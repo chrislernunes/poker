@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   act,
+  addComputer,
   fetchTable,
   joinTable,
   leaveTable,
@@ -48,6 +49,14 @@ function toward(p: { x: number; y: number }) {
   return {
     x: Math.min(74, Math.max(26, x)),
     y: Math.min(60, Math.max(30, y)),
+  };
+}
+
+function buttonSpot(p: { x: number; y: number }) {
+  const side = p.x >= 50 ? -9 : 9;
+  return {
+    x: Math.min(88, Math.max(12, p.x + (50 - p.x) * 0.2 + side)),
+    y: Math.min(78, Math.max(16, p.y + (44 - p.y) * 0.2)),
   };
 }
 
@@ -170,6 +179,7 @@ export function TableScreen({ code }: { code: string }) {
 
       <div className="arena">
         <div className="felt" />
+        <HouseDealer />
         {view.hand ? (
           <div className="pot-line">
             <span>POT</span>
@@ -182,6 +192,14 @@ export function TableScreen({ code }: { code: string }) {
           ))}
         </div>
         {status ? <p className={status.gold ? "center-status gold" : "center-status"}>{status.text}</p> : null}
+        {heroSeat != null && !view.hand && view.canAddComputer ? (
+          <button
+            className="pill computer-cta"
+            onClick={() => void run(() => addComputer({ data: { token: sessionToken(), code } }))}
+          >
+            Play a computer
+          </button>
+        ) : null}
 
         {view.seats.map((seat) => {
           const p = spot(seat.seat, max, heroSeat);
@@ -208,35 +226,45 @@ export function TableScreen({ code }: { code: string }) {
             <PlayerSeat key={seat.seat} seat={seat} x={p.x} y={p.y} max={max} hero={heroSeat} />
           );
         })}
-        {view.seats.filter((s) => !s.empty && (s.isDealer || (view.hand && view.hand.stage !== "showdown" && view.hand.stage !== "complete" && (s.streetCommit > 0 || s.lastAction === "check")))).map((seat) => {
-          const origin = spot(seat.seat, max, heroSeat);
-          const p = toward(origin);
-          return (
-            <div key={`m-${seat.seat}`}>
-              {seat.isDealer && !seat.isHero ? (
-                <span
-                  className="dealer"
-                  style={{
-                    left: `${origin.x + (50 - origin.x) * 0.22}%`,
-                    top: `${origin.y + (46 - origin.y) * 0.22}%`,
-                  }}
-                >
-                  D
-                </span>
-              ) : null}
-              {view.hand && view.hand.stage !== "showdown" && view.hand.stage !== "complete" && seat.streetCommit > 0 ? (
-                <span className="bet" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-                  {fmt(seat.streetCommit)}
-                  {seat.allIn ? <em>ALL-IN</em> : null}
-                </span>
-              ) : view.hand && view.hand.stage !== "showdown" && seat.lastAction === "check" ? (
-                <span className="bet" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-                  Check
-                </span>
-              ) : null}
-            </div>
-          );
-        })}
+        {view.seats
+          .filter((s) => !s.empty && s.isDealer)
+          .map((seat) => {
+            const origin = spot(seat.seat, max, heroSeat);
+            const puck = buttonSpot(origin);
+            return (
+              <span
+                key={`d-${seat.seat}`}
+                className="dealer"
+                style={{ left: `${puck.x}%`, top: `${puck.y}%` }}
+                aria-label="Dealer button"
+              >
+                D
+              </span>
+            );
+          })}
+        {view.seats
+          .filter(
+            (s) =>
+              !s.empty &&
+              view.hand &&
+              view.hand.stage !== "showdown" &&
+              view.hand.stage !== "complete" &&
+              (s.streetCommit > 0 || s.lastAction === "check"),
+          )
+          .map((seat) => {
+            const origin = spot(seat.seat, max, heroSeat);
+            const p = toward(origin);
+            return view.hand && seat.streetCommit > 0 ? (
+              <span key={`b-${seat.seat}`} className="bet" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
+                {fmt(seat.streetCommit)}
+                {seat.allIn ? <em>ALL-IN</em> : null}
+              </span>
+            ) : (
+              <span key={`b-${seat.seat}`} className="bet" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
+                Check
+              </span>
+            );
+          })}
       </div>
 
       {!yourTurn && heroSeat != null ? (
@@ -254,6 +282,14 @@ export function TableScreen({ code }: { code: string }) {
           >
             {view.you.sittingOut ? "Sit in" : "Sit out"}
           </button>
+          {view.canAddComputer && view.hand ? (
+            <button
+              className="sit"
+              onClick={() => void run(() => addComputer({ data: { token: sessionToken(), code } }))}
+            >
+              Computer
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -280,7 +316,6 @@ export function TableScreen({ code }: { code: string }) {
           </div>
           {heroSeat != null ? (
             <div className="hero-id">
-              {view.seats.find((s) => s.isHero)?.isDealer ? <span className="dealer inline">D</span> : null}
               <span className="avatar hot">YOU</span>
               <span className="seat-stack">{fmt(view.you.stack)}</span>
               <span className="seat-name">
@@ -420,6 +455,7 @@ function PlayerSeat({
       <span className="seat-stack">{fmt(seat.stack)}</span>
       <span className="seat-name">
         {seat.nickname}
+        {seat.computer ? " · CPU" : ""}
         {role ? ` · ${role}` : ""}
         {seat.sittingOut ? " · OUT" : ""}
       </span>
@@ -437,4 +473,40 @@ function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase();
   return (parts[0] ?? "?").slice(0, 2).toUpperCase();
+}
+
+function HouseDealer() {
+  return (
+    <div className="house-dealer">
+      <svg viewBox="0 0 160 188" role="img" aria-label="Dealer">
+        <defs>
+          <radialGradient id="feltGlow" cx="50%" cy="100%" r="70%">
+            <stop offset="0%" stopColor="#1f6b45" />
+            <stop offset="70%" stopColor="#06140d" />
+          </radialGradient>
+          <linearGradient id="jacket" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#2a2a2a" />
+            <stop offset="100%" stopColor="#0a0a0a" />
+          </linearGradient>
+        </defs>
+        <circle cx="80" cy="78" r="74" fill="url(#feltGlow)" stroke="#c6a15b" strokeWidth="2" />
+        <path d="M18 150c12-28 28-40 62-40s50 12 62 40v28H18z" fill="url(#jacket)" />
+        <path d="M62 118l18 22 18-22v46H62z" fill="#f4f1ea" />
+        <path d="M68 146h24l-6 10h-12z" fill="#c6a15b" />
+        <circle cx="80" cy="151" r="3" fill="#1a1a1a" />
+        <path d="M46 96c2 18 8 28 34 28s32-10 34-28c-8 8-18 12-34 12s-26-4-34-12z" fill="#d7b49a" />
+        <ellipse cx="80" cy="74" rx="28" ry="32" fill="#e4c2a4" />
+        <path d="M50 70c2-28 16-42 30-42s28 12 32 40c-6-10-16-16-32-16s-26 6-30 18z" fill="#1a120e" />
+        <path d="M58 48c8-16 36-16 46 2-10-8-18-8-24-4-4-6-12-8-22 2z" fill="#1a120e" />
+        <ellipse cx="70" cy="74" rx="3.2" ry="3.6" fill="#1c140f" />
+        <ellipse cx="92" cy="74" rx="3.2" ry="3.6" fill="#1c140f" />
+        <path d="M66 70h8M88 70h8" stroke="#3a2a22" strokeWidth="1.4" strokeLinecap="round" />
+        <path d="M74 90c4 4 10 4 14 0" stroke="#a56b58" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <path d="M80 80v8" stroke="#c4967c" strokeWidth="1.2" strokeLinecap="round" />
+        <circle cx="108" cy="118" r="5" fill="#c6a15b" />
+        <circle cx="108" cy="118" r="2" fill="#f3e6c4" />
+      </svg>
+      <span>DEALER</span>
+    </div>
+  );
 }

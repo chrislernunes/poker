@@ -3,6 +3,7 @@ import { withTransaction, type Sql } from "@/lib/db";
 import {
   applyAction,
   autoAct,
+  botDecision,
   describeHolding,
   forceFold,
   legalActions,
@@ -14,6 +15,17 @@ import {
 const TURN_MS = 20_000;
 const SHOW_MS = 5_200;
 const FOLD_MS = 2_600;
+const START_BANKROLL = 100_000;
+const HOUSE_CAP = 6;
+const PRIVATE_BUY = 10_000;
+
+const BOTS = [
+  { id: "bot-vesper", token: "bot-vesper-house-0001", nickname: "Vesper" },
+  { id: "bot-nash", token: "bot-nash-house-000002", nickname: "Nash" },
+  { id: "bot-quinn", token: "bot-quinn-house-0003", nickname: "Quinn" },
+  { id: "bot-ivo", token: "bot-ivo-house-000004", nickname: "Ivo" },
+  { id: "bot-mara", token: "bot-mara-house-00005", nickname: "Mara" },
+] as const;
 
 export type LobbyTable = {
   code: string;
@@ -28,6 +40,8 @@ export type LobbyTable = {
 export type LobbyView = {
   bankroll: number;
   nickname: string;
+  houseSeated: number;
+  houseMax: number;
   tables: LobbyTable[];
 };
 
@@ -64,6 +78,7 @@ export type SeatView = {
   isSB: boolean;
   isBB: boolean;
   isToAct: boolean;
+  computer: boolean;
 };
 
 export type TableView = {
@@ -74,6 +89,7 @@ export type TableView = {
   buyIn: number;
   maxSeats: number;
   private: boolean;
+  canAddComputer: boolean;
   you: {
     nickname: string;
     bankroll: number;
@@ -121,6 +137,7 @@ type SeatRow = {
   sitting_out: boolean;
   leaving: boolean;
   nickname: string | null;
+  is_bot: boolean;
 };
 type HandRow = {
   id: string;
@@ -219,7 +236,7 @@ async function ensure(sql: Sql, token: string, nickname: string | null): Promise
   const id = crypto.randomUUID();
   const rows = await sql<Player>`
     insert into poker_players (id, token, nickname, bankroll)
-    values (${id}, ${token}, ${nickname ?? ""}, 24500)
+    values (${id}, ${token}, ${nickname ?? ""}, ${START_BANKROLL})
     on conflict (token) do update set
       nickname = case
         when ${nickname}::text is null or ${nickname} = '' then poker_players.nickname
@@ -249,7 +266,8 @@ async function roomByCode(sql: Sql, code: string): Promise<Room> {
 
 async function loadSeats(sql: Sql, roomId: string): Promise<SeatRow[]> {
   const rows = await sql<SeatRow>`
-    select s.seat_index, s.player_id, s.stack, s.sitting_out, s.leaving, p.nickname
+    select s.seat_index, s.player_id, s.stack, s.sitting_out, s.leaving, p.nickname,
+           coalesce(p.is_bot, false) as is_bot
     from poker_seats s
     left join poker_players p on p.id = s.player_id
     where s.room_id = ${roomId}
@@ -261,6 +279,7 @@ async function loadSeats(sql: Sql, roomId: string): Promise<SeatRow[]> {
     stack: num(r.stack),
     sitting_out: flag(r.sitting_out),
     leaving: flag(r.leaving),
+    is_bot: flag(r.is_bot),
   }));
 }
 
@@ -421,6 +440,159 @@ async function sweepRoom(sql: Sql, roomId: string) {
   }
 }
 
+async function lockHouse(sql: Sql) {
+  await sql`insert into poker_house (id, cap) values (1, ${HOUSE_CAP}) on conflict (id) do nothing`;
+  await sql`select id from poker_house where id = 1 for update`;
+}
+
+async function seatedCount(sql: Sql): Promise<number> {
+  const rows = await sql<{ n: number }>`select count(*)::int as n from poker_seats where player_id is not null`;
+  return num(rows[0]?.n);
+}
+
+async function humanCount(sql: Sql, roomId: string): Promise<number> {
+  const rows = await sql<{ n: number }>`
+    select count(*)::int as n
+    from poker_seats s
+    join poker_players p on p.id = s.player_id
+    where s.room_id = ${roomId} and coalesce(p.is_bot, false) = false
+  `;
+  return num(rows[0]?.n);
+}
+
+async function clearBots(sql: Sql, roomId: string) {
+  const rows = await sql<{ seat_index: number; player_id: string; stack: number }>`
+    select s.seat_index, s.player_id, s.stack
+    from poker_seats s
+    join poker_players p on p.id = s.player_id
+    where s.room_id = ${roomId} and p.is_bot = true
+  `;
+  for (const s of rows) {
+    const stack = num(s.stack);
+    const taken = await sql<{ player_id: string }>`
+      update poker_seats
+      set player_id = null, stack = 0, sitting_out = false, leaving = false
+      where room_id = ${roomId} and seat_index = ${num(s.seat_index)} and player_id = ${s.player_id}
+      returning player_id
+    `;
+    if (taken.length === 0 || stack <= 0) continue;
+    await sql`update poker_players set bankroll = bankroll + ${stack} where id = ${s.player_id}`;
+  }
+}
+
+async function topUpBots(sql: Sql, room: Room) {
+  const rows = await sql<{ player_id: string; stack: number }>`
+    select s.player_id, s.stack
+    from poker_seats s
+    join poker_players p on p.id = s.player_id
+    where s.room_id = ${room.id} and p.is_bot = true and s.stack < ${room.big_blind}
+  `;
+  for (const s of rows) {
+    const have = num(s.stack);
+    const add = room.buy_in - have;
+    if (add <= 0) continue;
+    await sql`
+      update poker_players
+      set bankroll = greatest(bankroll, ${room.buy_in * 20})
+      where id = ${s.player_id}
+    `;
+    const paid = await sql`
+      update poker_players set bankroll = bankroll - ${add}
+      where id = ${s.player_id} and bankroll >= ${add}
+      returning id
+    `;
+    if (paid.length === 0) continue;
+    await sql`
+      update poker_seats set stack = stack + ${add}
+      where room_id = ${room.id} and player_id = ${s.player_id}
+    `;
+  }
+}
+
+async function playerIsBot(sql: Sql, id: string): Promise<boolean> {
+  const rows = await sql<{ is_bot: boolean }>`select is_bot from poker_players where id = ${id} limit 1`;
+  return flag(rows[0]?.is_bot);
+}
+
+function decideBot(hand: Hand): Hand {
+  if (hand.toAct == null) return hand;
+  try {
+    return applyAction(hand, hand.toAct, botDecision(hand));
+  } catch {
+    return autoAct(hand);
+  }
+}
+
+async function seatHuman(sql: Sql, player: Player, room: Room, wantedSeat: number | null) {
+  const mine = await sql<{ room_id: string; seat_index: number }>`
+    select room_id, seat_index from poker_seats where player_id = ${player.id}
+  `;
+  const here = mine.find((s) => s.room_id === room.id);
+  if (here) {
+    await sql`
+      update poker_seats set leaving = false, sitting_out = false
+      where room_id = ${room.id} and player_id = ${player.id}
+    `;
+    return;
+  }
+  if (mine.length > 0) fail("Leave your current table first");
+  if ((await seatedCount(sql)) >= HOUSE_CAP) fail("Six players is the house limit");
+  if (player.bankroll < room.buy_in) fail(`Buy-in is ${room.buy_in.toLocaleString("en-US")}`);
+  const open = await loadSeats(sql, room.id);
+  const wanted =
+    wantedSeat != null && open.some((s) => s.seat_index === wantedSeat && !s.player_id)
+      ? wantedSeat
+      : open.find((s) => !s.player_id)?.seat_index;
+  if (wanted == null) fail("The table is full");
+  const paid = await sql<{ id: string }>`
+    update poker_players set bankroll = bankroll - ${room.buy_in}
+    where id = ${player.id} and bankroll >= ${room.buy_in}
+    returning id
+  `;
+  if (paid.length === 0) fail(`Buy-in is ${room.buy_in.toLocaleString("en-US")}`);
+  const took = await sql<{ seat_index: number }>`
+    update poker_seats
+    set player_id = ${player.id}, stack = ${room.buy_in}, sitting_out = false, leaving = false
+    where room_id = ${room.id} and seat_index = ${wanted} and player_id is null
+    returning seat_index
+  `;
+  if (took.length === 0) fail("That seat was just taken");
+}
+
+async function seatOneBot(sql: Sql, room: Room) {
+  if ((await seatedCount(sql)) >= HOUSE_CAP) fail("Six players is the house limit");
+  const humans = await humanCount(sql, room.id);
+  if (humans < 1) fail("Sit down before adding a computer");
+  const open = await loadSeats(sql, room.id);
+  const seat = open.find((s) => !s.player_id);
+  if (!seat) fail("The table is full");
+  const taken = await sql<{ player_id: string }>`select player_id from poker_seats where player_id is not null`;
+  const used = new Set(taken.map((row) => row.player_id));
+  const bot = BOTS.find((candidate) => !used.has(candidate.id));
+  if (!bot) fail("No computer is free");
+  await sql`
+    insert into poker_players (id, token, nickname, bankroll, is_bot)
+    values (${bot.id}, ${bot.token}, ${bot.nickname}, 5000000, true)
+    on conflict (id) do update set
+      nickname = excluded.nickname,
+      is_bot = true,
+      bankroll = greatest(poker_players.bankroll, 5000000)
+  `;
+  const paid = await sql`
+    update poker_players set bankroll = bankroll - ${room.buy_in}
+    where id = ${bot.id} and bankroll >= ${room.buy_in}
+    returning id
+  `;
+  if (paid.length === 0) fail("The computer is tapped out");
+  const took = await sql<{ seat_index: number }>`
+    update poker_seats
+    set player_id = ${bot.id}, stack = ${room.buy_in}, sitting_out = false, leaving = false
+    where room_id = ${room.id} and seat_index = ${seat.seat_index} and player_id is null
+    returning seat_index
+  `;
+  if (took.length === 0) fail("That seat was just taken");
+}
+
 function nextButton(seats: number[], prev: number | null): number {
   if (prev == null) return seats[0]!;
   return seats.find((s) => s > prev) ?? seats[0]!;
@@ -480,11 +652,16 @@ async function tryStart(sql: Sql, room: Room): Promise<boolean> {
 }
 
 async function progress(sql: Sql, roomId: string) {
-  for (let i = 0; i < 24; i += 1) {
+  for (let i = 0; i < 48; i += 1) {
     const room = await roomById(sql, roomId);
     const live = await loadLive(sql, roomId);
     if (!live) {
       await sweepRoom(sql, roomId);
+      if ((await humanCount(sql, roomId)) === 0) {
+        await clearBots(sql, roomId);
+        return;
+      }
+      await topUpBots(sql, room);
       const started = await tryStart(sql, room);
       if (!started) return;
       continue;
@@ -495,12 +672,13 @@ async function progress(sql: Sql, roomId: string) {
       continue;
     }
     let hand = toHand(live);
-    if (hand.toAct != null && stamp(live.row.deadline) > 0 && Date.now() >= stamp(live.row.deadline)) {
-      hand = autoAct(hand);
-      await persist(sql, live.row.id, hand);
-      continue;
-    }
-    return;
+    if (hand.toAct == null) return;
+    const actor = hand.seats.find((s) => s.seat === hand.toAct);
+    const bot = actor ? await playerIsBot(sql, actor.playerId) : false;
+    const timedOut = stamp(live.row.deadline) > 0 && Date.now() >= stamp(live.row.deadline);
+    if (!bot && !timedOut) return;
+    hand = bot ? decideBot(hand) : autoAct(hand);
+    await persist(sql, live.row.id, hand);
   }
 }
 
@@ -530,6 +708,7 @@ async function buildView(sql: Sql, room: Room, player: Player): Promise<TableVie
   `;
   const bankroll = num(fresh[0]?.bankroll);
   const nickname = fresh[0]?.nickname ?? "";
+  const occupiedHouse = await seatedCount(sql);
   const views: SeatView[] = Array.from({ length: room.max_seats }, (_, seat) => {
     const row = seats.find((s) => s.seat_index === seat);
     const hs = hand?.seats.find((s) => s.seat === seat);
@@ -538,7 +717,7 @@ async function buildView(sql: Sql, room: Room, player: Player): Promise<TableVie
       return {
         seat, empty: true, nickname: "", stack: 0, sittingOut: false, folded: false,
         allIn: false, streetCommit: 0, lastAction: "", hole: null, isHero: false,
-        isDealer: false, isSB: false, isBB: false, isToAct: false,
+        isDealer: false, isSB: false, isBB: false, isToAct: false, computer: false,
       };
     }
     const isHero = row.player_id === player.id;
@@ -559,6 +738,7 @@ async function buildView(sql: Sql, room: Room, player: Player): Promise<TableVie
       isSB: hand ? hand.sbSeat === seat : false,
       isBB: hand ? hand.bbSeat === seat : false,
       isToAct: hand ? hand.toAct === seat : false,
+      computer: row.is_bot,
     };
   });
   let handView: TableView["hand"] = null;
@@ -591,6 +771,7 @@ async function buildView(sql: Sql, room: Room, player: Player): Promise<TableVie
     buyIn: room.buy_in,
     maxSeats: room.max_seats,
     private: room.is_private,
+    canAddComputer: heroSeatRow != null && views.some((s) => s.empty) && occupiedHouse < HOUSE_CAP,
     you: {
       nickname,
       bankroll,
@@ -630,15 +811,17 @@ export const fetchLobby = createServerFn({ method: "POST" })
                count(s.player_id)::int as seated
         from poker_rooms r
         left join poker_seats s on s.room_id = r.id
-        where r.is_private = false
+        where r.is_private = false and r.listed = true
         group by r.id
         order by r.big_blind desc, r.name asc
       `;
-      const order = ["high-rollers", "night-owls", "quick-fold", "the-regulars", "beginners"];
+      const order = ["high-rollers", "fifty", "the-ten"];
       tables.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
       return {
         bankroll: player.bankroll,
         nickname: player.nickname,
+        houseSeated: await seatedCount(sql),
+        houseMax: HOUSE_CAP,
         tables: tables.map((t) => ({
           code: t.code,
           name: t.name,
@@ -722,40 +905,11 @@ export const joinTable = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     return locked(async (sql) => {
+      await lockHouse(sql);
       const player = await ensure(sql, data.token, data.nickname);
       const room = await roomByCode(sql, data.code);
       await sql`select id from poker_rooms where id = ${room.id} for update`;
-      const mine = await sql<{ room_id: string; seat_index: number }>`
-        select room_id, seat_index from poker_seats where player_id = ${player.id}
-      `;
-      const here = mine.find((s) => s.room_id === room.id);
-      if (!here) {
-        if (mine.length > 0) fail("Leave your current table first");
-        if (player.bankroll < room.buy_in) fail(`Buy-in is ${room.buy_in.toLocaleString("en-US")}`);
-        const open = await loadSeats(sql, room.id);
-        const wanted = data.seat != null && open.some((s) => s.seat_index === data.seat && !s.player_id)
-          ? data.seat
-          : open.find((s) => !s.player_id)?.seat_index;
-        if (wanted == null) fail("The table is full");
-        const paid = await sql<{ id: string }>`
-          update poker_players set bankroll = bankroll - ${room.buy_in}
-          where id = ${player.id} and bankroll >= ${room.buy_in}
-          returning id
-        `;
-        if (paid.length === 0) fail(`Buy-in is ${room.buy_in.toLocaleString("en-US")}`);
-        const took = await sql<{ seat_index: number }>`
-          update poker_seats
-          set player_id = ${player.id}, stack = ${room.buy_in}, sitting_out = false, leaving = false
-          where room_id = ${room.id} and seat_index = ${wanted} and player_id is null
-          returning seat_index
-        `;
-        if (took.length === 0) fail("That seat was just taken");
-      } else {
-        await sql`
-          update poker_seats set leaving = false
-          where room_id = ${room.id} and player_id = ${player.id}
-        `;
-      }
+      await seatHuman(sql, player, room, data.seat);
       await progress(sql, room.id);
       const fresh = await roomById(sql, room.id);
       const again = await ensure(sql, data.token, null);
@@ -896,6 +1050,31 @@ export const act = createServerFn({ method: "POST" })
     });
   });
 
+export const addComputer = createServerFn({ method: "POST" })
+  .validator((data: { token?: string; code?: string; nickname?: string } | undefined) => ({
+    token: cleanToken(data?.token),
+    code: cleanCode(data?.code),
+    nickname: data?.nickname ? cleanName(data.nickname) : null,
+  }))
+  .handler(async ({ data }) => {
+    return locked(async (sql) => {
+      await lockHouse(sql);
+      const player = await ensure(sql, data.token, data.nickname);
+      const room = await roomByCode(sql, data.code);
+      await sql`select id from poker_rooms where id = ${room.id} for update`;
+      if (data.nickname) await seatHuman(sql, player, room, null);
+      else {
+        const mine = await sql`
+          select room_id from poker_seats where player_id = ${player.id} and room_id = ${room.id}
+        `;
+        if (mine.length === 0) fail("Sit down before adding a computer");
+      }
+      await seatOneBot(sql, room);
+      await progress(sql, room.id);
+      return buildView(sql, await roomById(sql, room.id), await ensure(sql, data.token, null));
+    });
+  });
+
 export const createPrivate = createServerFn({ method: "POST" })
   .validator((data: { token?: string; nickname?: string } | undefined) => ({
     token: cleanToken(data?.token),
@@ -903,10 +1082,12 @@ export const createPrivate = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data }): Promise<{ code: string }> => {
     return locked(async (sql) => {
+      await lockHouse(sql);
       const player = await ensure(sql, data.token, data.nickname);
-      if (player.bankroll < 1000) fail("You need 1,000 chips to open a table");
+      if (player.bankroll < PRIVATE_BUY) fail(`You need ${PRIVATE_BUY.toLocaleString("en-US")} chips to open a table`);
       const elsewhere = await sql`select room_id from poker_seats where player_id = ${player.id}`;
       if (elsewhere.length > 0) fail("Leave your current table first");
+      if ((await seatedCount(sql)) >= HOUSE_CAP) fail("Six players is the house limit");
       const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
       let code = "";
       for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -918,21 +1099,21 @@ export const createPrivate = createServerFn({ method: "POST" })
       }
       const id = crypto.randomUUID();
       await sql`
-        insert into poker_rooms (id, code, name, small_blind, big_blind, buy_in, max_seats, is_private)
-        values (${id}, ${code}, 'Salon', 25, 50, 1000, 6, true)
+        insert into poker_rooms (id, code, name, small_blind, big_blind, buy_in, max_seats, is_private, listed)
+        values (${id}, ${code}, 'Salon', 50, 100, ${PRIVATE_BUY}, 6, true, false)
       `;
       for (let seat = 0; seat < 6; seat += 1) {
         await sql`insert into poker_seats (room_id, seat_index, stack) values (${id}, ${seat}, 0)`;
       }
       const paid = await sql<{ id: string }>`
-        update poker_players set bankroll = bankroll - 1000
-        where id = ${player.id} and bankroll >= 1000
+        update poker_players set bankroll = bankroll - ${PRIVATE_BUY}
+        where id = ${player.id} and bankroll >= ${PRIVATE_BUY}
         returning id
       `;
-      if (paid.length === 0) fail("You need 1,000 chips to open a table");
+      if (paid.length === 0) fail(`You need ${PRIVATE_BUY.toLocaleString("en-US")} chips to open a table`);
       await sql`
         update poker_seats
-        set player_id = ${player.id}, stack = 1000, sitting_out = false, leaving = false
+        set player_id = ${player.id}, stack = ${PRIVATE_BUY}, sitting_out = false, leaving = false
         where room_id = ${id} and seat_index = 0
       `;
       return { code };

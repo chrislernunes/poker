@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   applyAction,
   bestScore,
+  botDecision,
   chipPool,
   describeHolding,
   describeScore,
@@ -181,5 +182,21 @@ describe("hold'em", () => {
     assert.equal(view.find((s) => s.seat === 0)!.hole, null);
     assert.equal(view.find((s) => s.seat === 2)!.hole, null);
     assert.equal(hand.seats.every((s) => s.hole[0] !== s.hole[1]), true);
+  });
+
+  it("lets a computer play a full hand without inventing chips", () => {
+    let hand = startHand({ players: players(3, 5_000), dealerSeat: 1, sb: 50, bb: 100, rng: () => 0.41 });
+    const start = chipPool(hand);
+    let guard = 0;
+    while (!hand.settled && guard < 80) {
+      const seat = hand.toAct;
+      assert.notEqual(seat, null);
+      const action = botDecision(hand, () => 0.2);
+      hand = applyAction(hand, seat!, action);
+      assert.equal(chipPool(hand), start);
+      guard += 1;
+    }
+    assert.equal(hand.settled, true);
+    assert.equal(chipPool(hand), start);
   });
 });
