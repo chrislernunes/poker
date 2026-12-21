@@ -33,7 +33,7 @@ export function PlayingCard({ card, mini = false }: { card?: string | null; mini
   if (!card) return <div className={`card empty${mini ? " mini" : ""}`} />;
   const face = cardLabel(card);
   return (
-    <div className={`card${face.red ? " red" : ""}${mini ? " mini" : ""}`}>
+    <div className={`card flip${face.red ? " red" : ""}${mini ? " mini" : ""}`}>
       <span className="rank">{face.rank}</span>
       <span className="suit">{face.suit}</span>
     </div>

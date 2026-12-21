@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   act,
-  addComputer,
   fetchTable,
   joinTable,
   leaveTable,
@@ -65,7 +64,6 @@ export function TableScreen({ code }: { code: string }) {
   const [view, setView] = useState<TableView | null>(null);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [askSeat, setAskSeat] = useState<number | null>(null);
   const [raiseTo, setRaiseTo] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -78,6 +76,19 @@ export function TableScreen({ code }: { code: string }) {
 
   useEffect(() => {
     let stop = false;
+    const lock = async () => {
+      try {
+        const orientation = screen.orientation as ScreenOrientation & {
+          lock?: (orientation: string) => Promise<void>;
+        };
+        if (orientation && typeof orientation.lock === "function") {
+          await orientation.lock("landscape");
+        }
+      } catch {
+        /* orientation lock is best-effort on mobile browsers */
+      }
+    };
+    void lock();
     const tick = async () => {
       if (stop || busy.current) return;
       try {
@@ -95,6 +106,16 @@ export function TableScreen({ code }: { code: string }) {
     return () => {
       stop = true;
       window.clearInterval(id);
+      try {
+        const orientation = screen.orientation as ScreenOrientation & {
+          unlock?: () => void;
+        };
+        if (orientation && typeof orientation.unlock === "function") {
+          orientation.unlock();
+        }
+      } catch {
+        /* ignore */
+      }
     };
   }, [code]);
 
@@ -150,31 +171,27 @@ export function TableScreen({ code }: { code: string }) {
         ···
       </button>
       {menu ? (
-        <div className="menu">
-          <p>{view.name}</p>
-          <p className="code">{view.code.toUpperCase()}</p>
-          <button
-            onClick={() => {
-              const url = window.location.href;
-              void navigator.clipboard?.writeText(url).then(() => setCopied(true));
-            }}
-          >
-            {copied ? "Copied" : "Copy invite"}
-          </button>
-          {heroSeat != null ? (
-            <button
-              onClick={() => {
-                void run(async () => {
-                  const next = await leaveTable({ data: { token: sessionToken(), code } });
-                  await navigate({ to: "/lobby" });
-                  return next;
-                });
-              }}
-            >
-              Leave table
-            </button>
-          ) : null}
-        </div>
+        <>
+          <div className="menu-backdrop" onClick={() => setMenu(false)} />
+          <div className="menu">
+            <p>{view.name}</p>
+            <p className="code">{view.code.toUpperCase()}</p>
+            {heroSeat != null ? (
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  void run(async () => {
+                    const next = await leaveTable({ data: { token: sessionToken(), code } });
+                    await navigate({ to: "/lobby" });
+                    return next;
+                  });
+                }}
+              >
+                Leave game
+              </button>
+            ) : null}
+          </div>
+        </>
       ) : null}
 
       <div className="arena">
@@ -192,16 +209,9 @@ export function TableScreen({ code }: { code: string }) {
           ))}
         </div>
         {status ? <p className={status.gold ? "center-status gold" : "center-status"}>{status.text}</p> : null}
-        {heroSeat != null && !view.hand && view.canAddComputer ? (
-          <button
-            className="pill computer-cta"
-            onClick={() => void run(() => addComputer({ data: { token: sessionToken(), code } }))}
-          >
-            Play a computer
-          </button>
-        ) : null}
 
         {view.seats.map((seat) => {
+          if (seat.empty && view.code === "computer") return null;
           const p = spot(seat.seat, max, heroSeat);
           if (seat.empty) {
             return (
@@ -282,14 +292,6 @@ export function TableScreen({ code }: { code: string }) {
           >
             {view.you.sittingOut ? "Sit in" : "Sit out"}
           </button>
-          {view.canAddComputer && view.hand ? (
-            <button
-              className="sit"
-              onClick={() => void run(() => addComputer({ data: { token: sessionToken(), code } }))}
-            >
-              Computer
-            </button>
-          ) : null}
         </div>
       ) : null}
 

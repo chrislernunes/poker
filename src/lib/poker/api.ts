@@ -708,7 +708,6 @@ async function buildView(sql: Sql, room: Room, player: Player): Promise<TableVie
   `;
   const bankroll = num(fresh[0]?.bankroll);
   const nickname = fresh[0]?.nickname ?? "";
-  const occupiedHouse = await seatedCount(sql);
   const views: SeatView[] = Array.from({ length: room.max_seats }, (_, seat) => {
     const row = seats.find((s) => s.seat_index === seat);
     const hs = hand?.seats.find((s) => s.seat === seat);
@@ -771,7 +770,7 @@ async function buildView(sql: Sql, room: Room, player: Player): Promise<TableVie
     buyIn: room.buy_in,
     maxSeats: room.max_seats,
     private: room.is_private,
-    canAddComputer: heroSeatRow != null && views.some((s) => s.empty) && occupiedHouse < HOUSE_CAP,
+    canAddComputer: false,
     you: {
       nickname,
       bankroll,
@@ -910,6 +909,14 @@ export const joinTable = createServerFn({ method: "POST" })
       const room = await roomByCode(sql, data.code);
       await sql`select id from poker_rooms where id = ${room.id} for update`;
       await seatHuman(sql, player, room, data.seat);
+      if (room.code === "computer") {
+        const bots = await sql`
+          select s.seat_index from poker_seats s
+          join poker_players p on p.id = s.player_id
+          where s.room_id = ${room.id} and p.is_bot = true
+        `;
+        if (bots.length === 0) await seatOneBot(sql, room);
+      }
       await progress(sql, room.id);
       const fresh = await roomById(sql, room.id);
       const again = await ensure(sql, data.token, null);
