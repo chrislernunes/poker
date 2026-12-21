@@ -39,7 +39,12 @@ export function PlayingCard({
   muted?: boolean;
 }) {
   if (!card) return <div className={`card empty${mini ? " mini" : ""}`} />;
-  const face = cardLabel(card);
+  let face: { rank: string; suit: string; red: boolean };
+  try {
+    face = cardLabel(card);
+  } catch {
+    return <div className={`card empty${mini ? " mini" : ""}`} />;
+  }
   return (
     <div className={`card flip${face.red ? " red" : ""}${mini ? " mini" : ""}${muted ? " muted" : ""}`}>
       <span className="rank">{face.rank}</span>

@@ -10,57 +10,92 @@ import {
   type SeatView,
   type TableView,
 } from "@/lib/poker/api";
-import { fmt, savedName, saveName, sessionToken } from "@/lib/poker/format";
+import { fmt, savedName, saveName, session } from "@/lib/poker/format";
 import { ChipLogo, HandRankings, NameDialog, PlayingCard } from "./ui";
 
-const POS: Record<number, { x: number; y: number }[]> = {
-  6: [
+const POS: Record<string, { x: number; y: number }[]> = {
+  "6": [
     { x: 50, y: 80 },
-    { x: 8, y: 54 },
-    { x: 18, y: 14 },
-    { x: 50, y: 6 },
-    { x: 82, y: 14 },
-    { x: 92, y: 54 },
+    { x: 12, y: 54 },
+    { x: 20, y: 16 },
+    { x: 50, y: 8 },
+    { x: 80, y: 16 },
+    { x: 88, y: 54 },
   ],
-  9: [
+  "6p": [
+    { x: 50, y: 76 },
+    { x: 20, y: 58 },
+    { x: 22, y: 28 },
+    { x: 50, y: 16 },
+    { x: 78, y: 28 },
+    { x: 80, y: 58 },
+  ],
+  "2": [
+    { x: 50, y: 78 },
+    { x: 16, y: 46 },
+  ],
+  "2p": [
+    { x: 72, y: 74 },
+    { x: 22, y: 26 },
+  ],
+  "9": [
     { x: 50, y: 88 },
     { x: 20, y: 76 },
-    { x: 6, y: 52 },
+    { x: 8, y: 52 },
     { x: 14, y: 18 },
     { x: 34, y: 6 },
     { x: 66, y: 6 },
     { x: 86, y: 18 },
-    { x: 94, y: 52 },
+    { x: 92, y: 52 },
     { x: 80, y: 76 },
   ],
 };
 
-function spot(seat: number, max: number, hero: number | null) {
-  const pts = POS[max] ?? POS[6]!;
+function usePortrait() {
+  const [portrait, setPortrait] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(orientation: portrait) and (max-width: 900px)");
+    const apply = () => setPortrait(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
+  return portrait;
+}
+
+function spot(seat: number, max: number, hero: number | null, portrait: boolean) {
+  const key = max <= 2 ? (portrait ? "2p" : "2") : portrait ? "6p" : max >= 9 ? "9" : "6";
+  const pts = POS[key] ?? POS["6"]!;
   const shift = hero ?? 0;
   const index = (seat - shift + max) % max;
   return pts[index] ?? pts[0]!;
 }
 
-function toward(p: { x: number; y: number }) {
-  const x = p.x + (50 - p.x) * 0.36;
-  const y = p.y + (44 - p.y) * 0.36;
+function toward(p: { x: number; y: number }, portrait: boolean) {
+  const targetY = portrait ? 40 : 44;
+  const pull = portrait ? 0.42 : 0.36;
+  const x = p.x + (50 - p.x) * pull;
+  const y = p.y + (targetY - p.y) * pull;
   return {
-    x: Math.min(74, Math.max(26, x)),
-    y: Math.min(60, Math.max(30, y)),
+    x: Math.min(72, Math.max(28, x)),
+    y: Math.min(portrait ? 56 : 62, Math.max(portrait ? 22 : 28, y)),
   };
 }
 
-function buttonSpot(p: { x: number; y: number }) {
-  const side = p.x >= 50 ? -9 : 9;
+function buttonSpot(p: { x: number; y: number }, portrait: boolean) {
+  const side = p.x >= 50 ? (portrait ? -6 : -8) : portrait ? 6 : 8;
+  const pull = portrait ? 0.1 : 0.18;
+  const x = p.x + (50 - p.x) * pull + side;
+  const y = p.y + ((portrait ? 40 : 46) - p.y) * pull;
   return {
-    x: Math.min(88, Math.max(12, p.x + (50 - p.x) * 0.2 + side)),
-    y: Math.min(78, Math.max(16, p.y + (44 - p.y) * 0.2)),
+    x: Math.min(portrait ? 76 : 88, Math.max(portrait ? 24 : 14, x)),
+    y: Math.min(portrait ? 64 : 76, Math.max(portrait ? 16 : 16, y)),
   };
 }
 
 export function TableScreen({ code }: { code: string }) {
   const navigate = useNavigate();
+  const portrait = usePortrait();
   const [view, setView] = useState<TableView | null>(null);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
@@ -95,7 +130,7 @@ export function TableScreen({ code }: { code: string }) {
     const tick = async () => {
       if (stop || busy.current) return;
       try {
-        const next = await fetchTable({ data: { token: sessionToken(), code } });
+        const next = await fetchTable({ data: { ...session(), code } });
         if (!stop) {
           const sig = JSON.stringify(next);
           if (sig !== seen.current) {
@@ -154,7 +189,7 @@ export function TableScreen({ code }: { code: string }) {
 
   const sit = (seat: number, nickname: string) => {
     saveName(nickname);
-    void run(() => joinTable({ data: { token: sessionToken(), code, nickname, seat } }));
+    void run(() => joinTable({ data: { ...session(), code, nickname, seat } }));
   };
 
   if (!view) {
@@ -167,8 +202,9 @@ export function TableScreen({ code }: { code: string }) {
     );
   }
 
-  const max = view.maxSeats === 9 ? 9 : 6;
+  const max = view.maxSeats <= 2 ? 2 : view.maxSeats >= 9 ? 9 : 6;
   const heroSeat = view.you.seat;
+  const hero = view.seats.find((s) => s.isHero);
   const yourTurn = Boolean(view.hand?.yourTurn && legal);
   const status = statusLine(view, seconds);
 
@@ -195,7 +231,7 @@ export function TableScreen({ code }: { code: string }) {
                 setMenu(false);
                 void (async () => {
                   try {
-                    if (heroSeat != null) await leaveTable({ data: { token: sessionToken(), code } });
+                    if (heroSeat != null) await leaveTable({ data: { ...session(), code } });
                   } catch {
                     /* still leave the room */
                   }
@@ -227,7 +263,7 @@ export function TableScreen({ code }: { code: string }) {
 
         {view.seats.map((seat) => {
           if (seat.empty && view.code === "computer") return null;
-          const p = spot(seat.seat, max, heroSeat);
+          const p = spot(seat.seat, max, heroSeat, portrait);
           if (seat.empty) {
             return (
               <button
@@ -248,14 +284,14 @@ export function TableScreen({ code }: { code: string }) {
           }
           if (seat.isHero) return null;
           return (
-            <PlayerSeat key={seat.seat} seat={seat} x={p.x} y={p.y} max={max} hero={heroSeat} />
+            <PlayerSeat key={seat.seat} seat={seat} x={p.x} y={p.y} />
           );
         })}
         {view.seats
-          .filter((s) => !s.empty && s.isDealer)
+          .filter((s) => !s.empty && s.isDealer && !s.isHero)
           .map((seat) => {
-            const origin = spot(seat.seat, max, heroSeat);
-            const puck = buttonSpot(origin);
+            const origin = spot(seat.seat, max, heroSeat, portrait);
+            const puck = buttonSpot(origin, portrait);
             return (
               <span
                 key={`d-${seat.seat}`}
@@ -277,8 +313,8 @@ export function TableScreen({ code }: { code: string }) {
               (s.streetCommit > 0 || s.lastAction === "check"),
           )
           .map((seat) => {
-            const origin = spot(seat.seat, max, heroSeat);
-            const p = toward(origin);
+            const origin = spot(seat.seat, max, heroSeat, portrait);
+            const p = toward(origin, portrait);
             return view.hand && seat.streetCommit > 0 ? (
               <span key={`b-${seat.seat}`} className="bet" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
                 {fmt(seat.streetCommit)}
@@ -294,14 +330,14 @@ export function TableScreen({ code }: { code: string }) {
 
       {!yourTurn && heroSeat != null ? (
         <div className="corner-tools">
-          <button aria-label="Rebuy" onClick={() => void run(() => rebuy({ data: { token: sessionToken(), code } }))}>
+          <button aria-label="Rebuy" onClick={() => void run(() => rebuy({ data: { ...session(), code } }))}>
             <ChipLogo size={46} />
           </button>
           <button
             className="sit"
             onClick={() =>
               void run(() =>
-                setSittingOut({ data: { token: sessionToken(), code, out: !view.you.sittingOut } }),
+                setSittingOut({ data: { ...session(), code, out: !view.you.sittingOut } }),
               )
             }
           >
@@ -316,24 +352,27 @@ export function TableScreen({ code }: { code: string }) {
         <div className="dock-main">
           <div className="dock-left">
             {yourTurn && legal?.fold ? (
-              <button className="pill" onClick={() => void run(() => act({ data: { token: sessionToken(), code, kind: "fold" } }))}>
+              <button className="pill" onClick={() => void run(() => act({ data: { ...session(), code, kind: "fold" } }))}>
                 Fold
               </button>
             ) : null}
             {yourTurn && legal?.check ? (
-              <button className="pill" onClick={() => void run(() => act({ data: { token: sessionToken(), code, kind: "check" } }))}>
+              <button className="pill" onClick={() => void run(() => act({ data: { ...session(), code, kind: "check" } }))}>
                 Check
               </button>
             ) : null}
             {yourTurn && legal && legal.call > 0 ? (
-              <button className="pill" onClick={() => void run(() => act({ data: { token: sessionToken(), code, kind: "call" } }))}>
+              <button className="pill" onClick={() => void run(() => act({ data: { ...session(), code, kind: "call" } }))}>
                 {legal.call >= view.you.stack ? "All-in" : `Call ${fmt(legal.call)}`}
               </button>
             ) : null}
           </div>
           {heroSeat != null ? (
             <div className="hero-id">
-              <span className="avatar hot">YOU</span>
+              <span className="avatar hot">
+                YOU
+                {hero?.isDealer ? <i className="mini-d">D</i> : null}
+              </span>
               <span className="seat-stack">{fmt(view.you.stack)}</span>
               <span className="seat-name">
                 You
@@ -346,9 +385,7 @@ export function TableScreen({ code }: { code: string }) {
                       : ""}
               </span>
             </div>
-          ) : (
-            <div />
-          )}
+          ) : null}
           <div className="hero-cards">
             {heroHole(view)?.map((card) => (
               <PlayingCard key={card} card={card} />
@@ -361,9 +398,7 @@ export function TableScreen({ code }: { code: string }) {
               <Preset label="Pot" onClick={() => setSized(view, legal.minTo!, legal.maxTo, 1, setRaiseTo)} />
               <Preset label="All-in" onClick={() => setRaiseTo(legal.maxTo)} />
             </div>
-          ) : (
-            <div />
-          )}
+          ) : null}
         </div>
         {yourTurn && legal?.minTo != null ? (
           <div className="dock-raise">
@@ -376,7 +411,7 @@ export function TableScreen({ code }: { code: string }) {
                 type="range"
                 min={legal.minTo}
                 max={legal.maxTo}
-                value={Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo))}
+                value={Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo))}
                 onChange={(event) => setRaiseTo(Number(event.target.value))}
                 aria-label="Raise size"
               />
@@ -384,7 +419,7 @@ export function TableScreen({ code }: { code: string }) {
             <button
               className="pill solid"
               onClick={() =>
-                void run(() => act({ data: { token: sessionToken(), code, kind: "raiseTo", to: raiseTo } }))
+                void run(() => act({ data: { ...session(), code, kind: "raiseTo", to: Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo)) } }))
               }
             >
               {view.hand && view.hand.board.length === 0 && legal.call > 0 ? "Raise" : legal.call > 0 ? "Raise" : "Bet"}
@@ -462,21 +497,17 @@ function PlayerSeat({
   seat: SeatView;
   x: number;
   y: number;
-  max: number;
-  hero: number | null;
 }) {
-  const hot = seat.isHero || seat.isDealer || seat.isToAct;
-  const role = seat.isDealer ? "DEALER" : seat.isSB ? "SB" : seat.isBB ? "BB" : "";
+  const hot = seat.isToAct || seat.isDealer;
+  const role = [seat.computer ? "CPU" : "", seat.isDealer ? "DEALER" : seat.isSB ? "SB" : seat.isBB ? "BB" : "", seat.sittingOut ? "OUT" : ""]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className={seat.folded ? "seat dim" : "seat"} style={{ left: `${x}%`, top: `${y}%` }}>
-      <span className={hot ? "avatar hot" : "avatar"}>{seat.isHero ? "YOU" : initials(seat.nickname)}</span>
+      <span className={hot ? "avatar hot" : "avatar"}>{initials(seat.nickname)}</span>
       <span className="seat-stack">{fmt(seat.stack)}</span>
-      <span className="seat-name">
-        {seat.nickname}
-        {seat.computer ? " · CPU" : ""}
-        {role ? ` · ${role}` : ""}
-        {seat.sittingOut ? " · OUT" : ""}
-      </span>
+      <span className="seat-name">{seat.nickname}</span>
+      {role ? <span className="seat-role">{role}</span> : null}
       {seat.hole && !seat.isHero ? (
         <span className="mini-cards">
           <PlayingCard mini card={seat.hole[0]} />

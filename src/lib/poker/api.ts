@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { withTransaction, type Sql } from "@/lib/db";
+import { dbSource, withTransaction, type Sql } from "@/lib/db";
 import {
   applyAction,
   autoAct,
@@ -8,6 +8,7 @@ import {
   forceFold,
   legalActions,
   repairHand,
+  sanitizeHand,
   startHand,
   type Card,
   type Hand,
@@ -191,6 +192,13 @@ function cleanName(name: unknown): string {
   return t;
 }
 
+function optionalName(name: unknown): string | null {
+  if (typeof name !== "string") return null;
+  const t = name.replace(/\s+/g, " ").trim().slice(0, 14);
+  if (!/^[A-Za-z0-9][A-Za-z0-9 .'-]{0,13}$/.test(t) || t.length < 2) return null;
+  return t;
+}
+
 function cleanCode(code: unknown): string {
   if (typeof code !== "string") fail("Missing table");
   const c = code.trim().toLowerCase();
@@ -229,8 +237,8 @@ function cardsFrom(text: string | null): Card[] {
 }
 
 function holePair(text: string): [string, string] {
-  const [a, b] = cardsFrom(text);
-  return [a ?? "2c", b ?? "3c"];
+  const cards = cardsFrom(text);
+  return [cards[0] ?? "", cards[1] ?? ""];
 }
 
 async function ensure(sql: Sql, token: string, nickname: string | null): Promise<Player> {
@@ -410,6 +418,7 @@ async function completeHand(sql: Sql, room: Room, live: { row: HandRow; seats: H
   `;
   if (closed.length === 0) return;
   const pot = live.seats.reduce((sum, s) => sum + num(s.total_commit), 0);
+  const voided = live.row.message === "Hand voided";
   for (const s of live.seats) {
     const stack = num(s.stack);
     const start = num(s.start_stack);
@@ -417,11 +426,13 @@ async function completeHand(sql: Sql, room: Room, live: { row: HandRow; seats: H
       update poker_seats set stack = ${stack}
       where room_id = ${room.id} and seat_index = ${num(s.seat_index)} and player_id = ${s.player_id}
     `;
+    if (voided) continue;
     await sql`
       insert into poker_results (hand_id, player_id, room_name, hole, delta, pot)
-      values (
-        ${live.row.id}, ${s.player_id}, ${room.name}, ${s.hole},
-        ${stack - start}, ${pot}
+      select ${live.row.id}, ${s.player_id}, ${room.name}, ${s.hole}, ${stack - start}, ${pot}
+      where not exists (
+        select 1 from poker_results r
+        where r.hand_id = ${live.row.id} and r.player_id = ${s.player_id}
       )
     `;
   }
@@ -519,7 +530,18 @@ async function topUpBots(sql: Sql, room: Room) {
 
 async function wealth(sql: Sql, playerId: string, bankroll: number): Promise<number> {
   const rows = await sql<{ n: number }>`
-    select coalesce(sum(stack), 0)::int as n from poker_seats where player_id = ${playerId}
+    select coalesce(sum(
+      case
+        when h.status = 'showdown' and hs.stack is not null then hs.stack
+        else s.stack
+      end
+    ), 0)::int as n
+    from poker_seats s
+    left join poker_hands h
+      on h.room_id = s.room_id and h.status in ('active', 'showdown')
+    left join poker_hand_seats hs
+      on hs.hand_id = h.id and hs.player_id = s.player_id
+    where s.player_id = ${playerId}
   `;
   return bankroll + num(rows[0]?.n);
 }
@@ -528,7 +550,15 @@ async function settleListed(sql: Sql) {
   const rooms = await sql<{ id: string }>`
     select id from poker_rooms where listed = true and is_private = false order by id
   `;
-  for (const room of rooms) await progress(sql, room.id);
+  for (const room of rooms) {
+    await sql.query("savepoint room_step");
+    try {
+      await progress(sql, room.id);
+      await sql.query("release savepoint room_step");
+    } catch {
+      await sql.query("rollback to savepoint room_step");
+    }
+  }
 }
 
 function playActor(hand: Hand, bot: boolean): Hand {
@@ -559,61 +589,81 @@ function playActor(hand: Hand, bot: boolean): Hand {
 }
 
 async function progress(sql: Sql, roomId: string) {
-  try {
-    await sql`select id from poker_rooms where id = ${roomId} for update`;
-    const bots = await sql<{ id: string }>`select id from poker_players where is_bot = true`;
-    const botIds = new Set(bots.map((b) => b.id));
-    for (let guard = 0; guard < 16; guard += 1) {
-      const room = await roomById(sql, roomId);
-      const live = await loadLive(sql, roomId);
-      if (!live) {
-        await sweepRoom(sql, roomId);
-        if ((await humanCount(sql, roomId)) === 0) {
-          await clearBots(sql, roomId);
-          return;
-        }
-        await topUpBots(sql, room);
-        const started = await tryStart(sql, room);
-        if (!started) return;
-        continue;
-      }
-      if (live.row.status === "showdown") {
-        if (Date.now() < stamp(live.row.reveal_until)) return;
-        await completeHand(sql, room, live);
-        continue;
-      }
-      let hand = toHand(live);
-      const actorNow = hand.toAct == null ? null : hand.seats.find((s) => s.seat === hand.toAct);
-      if (hand.settled || hand.toAct == null || !actorNow || actorNow.folded || actorNow.allIn) {
-        hand = repairHand(hand);
-        await persist(sql, live.row.id, hand);
-        continue;
-      }
-      let steps = 0;
-      while (steps < 16 && !hand.settled && hand.toAct != null) {
-        const actor = hand.seats.find((s) => s.seat === hand.toAct);
-        const bot = actor ? botIds.has(actor.playerId) : false;
-        const timedOut = steps === 0 && stamp(live.row.deadline) > 0 && Date.now() >= stamp(live.row.deadline);
-        if (!bot && !timedOut) break;
-        const next = playActor(hand, bot);
-        if (!next.settled && next.toAct === hand.toAct && next.stage === hand.stage) break;
-        hand = next;
-        steps += 1;
-      }
-      if (steps === 0) {
-        if (stamp(live.row.deadline) === 0 && hand.toAct != null) {
-          await sql`
-            update poker_hands set deadline = ${new Date(Date.now() + TURN_MS).toISOString()}
-            where id = ${live.row.id}
-          `;
-        }
+  await sql`select id from poker_rooms where id = ${roomId} for update`;
+  const bots = await sql<{ id: string }>`select id from poker_players where is_bot = true`;
+  const botIds = new Set(bots.map((b) => b.id));
+  for (let guard = 0; guard < 16; guard += 1) {
+    const room = await roomById(sql, roomId);
+    const live = await loadLive(sql, roomId);
+    if (!live) {
+      await sweepRoom(sql, roomId);
+      if ((await humanCount(sql, roomId)) === 0) {
+        await clearBots(sql, roomId);
         return;
       }
-      await persist(sql, live.row.id, hand);
-      if (!hand.settled) return;
+      await topUpBots(sql, room);
+      const started = await tryStart(sql, room);
+      if (!started) return;
+      continue;
     }
-  } catch (err) {
-    console.error("poker progress", roomId, err instanceof Error ? err.message : err);
+    if (live.row.status === "showdown") {
+      const checked = sanitizeHand(toHand(live));
+      if (checked.message === "Hand voided") {
+        await persist(sql, live.row.id, checked);
+        const again = await loadLive(sql, roomId);
+        if (again) await completeHand(sql, room, again);
+        continue;
+      }
+      if (Date.now() < stamp(live.row.reveal_until)) return;
+      await completeHand(sql, room, live);
+      continue;
+    }
+    const original = toHand(live);
+    let hand = sanitizeHand(original);
+    if (hand.message === "Hand voided") {
+      await persist(sql, live.row.id, hand);
+      const again = await loadLive(sql, roomId);
+      if (again) await completeHand(sql, room, again);
+      continue;
+    }
+    const moved =
+      hand.settled ||
+      hand.stage !== original.stage ||
+      hand.toAct !== original.toAct ||
+      cardsTo(hand.board) !== cardsTo(original.board);
+    if (moved) {
+      await persist(sql, live.row.id, hand);
+      if (hand.settled) continue;
+    }
+    const actorNow = hand.toAct == null ? null : hand.seats.find((s) => s.seat === hand.toAct);
+    if (hand.toAct == null || !actorNow || actorNow.folded || actorNow.allIn) {
+      hand = repairHand(hand);
+      await persist(sql, live.row.id, hand);
+      continue;
+    }
+    let steps = 0;
+    while (steps < 16 && !hand.settled && hand.toAct != null) {
+      const actor = hand.seats.find((s) => s.seat === hand.toAct);
+      const bot = actor ? botIds.has(actor.playerId) : false;
+      const timedOut =
+        !moved && steps === 0 && stamp(live.row.deadline) > 0 && Date.now() >= stamp(live.row.deadline);
+      if (!bot && !timedOut) break;
+      const next = playActor(hand, bot);
+      if (!next.settled && next.toAct === hand.toAct && next.stage === hand.stage) break;
+      hand = next;
+      steps += 1;
+    }
+    if (steps === 0) {
+      if (stamp(live.row.deadline) === 0 && hand.toAct != null) {
+        await sql`
+          update poker_hands set deadline = ${new Date(Date.now() + TURN_MS).toISOString()}
+          where id = ${live.row.id}
+        `;
+      }
+      return;
+    }
+    await persist(sql, live.row.id, hand);
+    if (!hand.settled) return;
   }
 }
 
@@ -846,6 +896,11 @@ async function buildView(sql: Sql, room: Room, player: Player): Promise<TableVie
   };
 }
 
+function locked<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
+  if (dbSource === "neon" || !process.env.BLOB_READ_WRITE_TOKEN) return withTransaction(fn);
+  return import("./ledger").then((mod) => mod.withLedger(fn));
+}
+
 async function sync(sql: Sql, code: string, token: string, nickname: string | null): Promise<TableView> {
   const player = await ensure(sql, token, nickname);
   const room = await roomByCode(sql, code);
@@ -856,15 +911,14 @@ async function sync(sql: Sql, code: string, token: string, nickname: string | nu
   return buildView(sql, fresh, { ...player, bankroll: again.bankroll, nickname: again.nickname });
 }
 
-async function locked<T>(run: (sql: Sql) => Promise<T>): Promise<T> {
-  return withTransaction(run);
-}
-
 export const fetchLobby = createServerFn({ method: "POST" })
-  .validator((data: { token?: string } | undefined) => ({ token: cleanToken(data?.token) }))
+  .validator((data: { token?: string; nickname?: string } | undefined) => ({
+    token: cleanToken(data?.token),
+    nickname: optionalName(data?.nickname),
+  }))
   .handler(async ({ data }): Promise<LobbyView> => {
     return locked(async (sql) => {
-      await ensure(sql, data.token, null);
+      await ensure(sql, data.token, data.nickname);
       await settleListed(sql);
       const fresh = await ensure(sql, data.token, null);
       const tables = await sql<{
@@ -904,10 +958,14 @@ export const fetchLobby = createServerFn({ method: "POST" })
   });
 
 export const fetchHistory = createServerFn({ method: "POST" })
-  .validator((data: { token?: string } | undefined) => ({ token: cleanToken(data?.token) }))
+  .validator((data: { token?: string; nickname?: string } | undefined) => ({
+    token: cleanToken(data?.token),
+    nickname: optionalName(data?.nickname),
+  }))
   .handler(async ({ data }): Promise<HistoryView> => {
     return locked(async (sql) => {
-      const player = await ensure(sql, data.token, null);
+      await settleListed(sql);
+      const player = await ensure(sql, data.token, data.nickname);
       const stats = await sql<{ hands: number; wins: number; biggest: number; net: number }>`
         select count(*)::int as hands,
                coalesce(sum(case when delta > 0 then 1 else 0 end), 0)::int as wins,
@@ -954,11 +1012,12 @@ export const fetchHistory = createServerFn({ method: "POST" })
   });
 
 export const fetchTable = createServerFn({ method: "POST" })
-  .validator((data: { token?: string; code?: string } | undefined) => ({
+  .validator((data: { token?: string; code?: string; nickname?: string } | undefined) => ({
     token: cleanToken(data?.token),
     code: cleanCode(data?.code),
+    nickname: optionalName(data?.nickname),
   }))
-  .handler(async ({ data }) => locked((sql) => sync(sql, data.code, data.token, null)));
+  .handler(async ({ data }) => locked((sql) => sync(sql, data.code, data.token, data.nickname)));
 
 export const joinTable = createServerFn({ method: "POST" })
   .validator((data: { token?: string; code?: string; nickname?: string; seat?: number } | undefined) => {
@@ -994,13 +1053,14 @@ export const joinTable = createServerFn({ method: "POST" })
   });
 
 export const leaveTable = createServerFn({ method: "POST" })
-  .validator((data: { token?: string; code?: string } | undefined) => ({
+  .validator((data: { token?: string; code?: string; nickname?: string } | undefined) => ({
     token: cleanToken(data?.token),
     code: cleanCode(data?.code),
+    nickname: optionalName(data?.nickname),
   }))
   .handler(async ({ data }) => {
     return locked(async (sql) => {
-      const player = await ensure(sql, data.token, null);
+      const player = await ensure(sql, data.token, data.nickname);
       const room = await roomByCode(sql, data.code);
       await sql`select id from poker_rooms where id = ${room.id} for update`;
       await sql`
@@ -1021,14 +1081,15 @@ export const leaveTable = createServerFn({ method: "POST" })
   });
 
 export const setSittingOut = createServerFn({ method: "POST" })
-  .validator((data: { token?: string; code?: string; out?: boolean } | undefined) => ({
+  .validator((data: { token?: string; code?: string; out?: boolean; nickname?: string } | undefined) => ({
     token: cleanToken(data?.token),
     code: cleanCode(data?.code),
     out: Boolean(data?.out),
+    nickname: optionalName(data?.nickname),
   }))
   .handler(async ({ data }) => {
     return locked(async (sql) => {
-      const player = await ensure(sql, data.token, null);
+      const player = await ensure(sql, data.token, data.nickname);
       const room = await roomByCode(sql, data.code);
       await sql`select id from poker_rooms where id = ${room.id} for update`;
       const seats = await loadSeats(sql, room.id);
@@ -1053,17 +1114,18 @@ export const setSittingOut = createServerFn({ method: "POST" })
   });
 
 export const rebuy = createServerFn({ method: "POST" })
-  .validator((data: { token?: string; code?: string } | undefined) => ({
+  .validator((data: { token?: string; code?: string; nickname?: string } | undefined) => ({
     token: cleanToken(data?.token),
     code: cleanCode(data?.code),
+    nickname: optionalName(data?.nickname),
   }))
   .handler(async ({ data }) => {
     return locked(async (sql) => {
-      const player = await ensure(sql, data.token, null);
+      const player = await ensure(sql, data.token, data.nickname);
       const room = await roomByCode(sql, data.code);
       await sql`select id from poker_rooms where id = ${room.id} for update`;
       const live = await loadLive(sql, room.id);
-      if (live && live.row.status === "active") fail("Wait for the next hand");
+      if (live) fail("Wait for the next hand");
       const seats = await loadSeats(sql, room.id);
       const mine = seats.find((s) => s.player_id === player.id);
       if (!mine) fail("You are not seated");
@@ -1087,7 +1149,7 @@ export const rebuy = createServerFn({ method: "POST" })
   });
 
 export const act = createServerFn({ method: "POST" })
-  .validator((data: { token?: string; code?: string; kind?: string; to?: number } | undefined) => {
+  .validator((data: { token?: string; code?: string; kind?: string; to?: number; nickname?: string } | undefined) => {
     const kind = data?.kind;
     if (kind !== "fold" && kind !== "check" && kind !== "call" && kind !== "raiseTo") fail("Unknown action");
     if (kind === "raiseTo" && (!Number.isInteger(data?.to) || (data?.to ?? 0) < 0)) fail("Invalid amount");
@@ -1096,11 +1158,12 @@ export const act = createServerFn({ method: "POST" })
       code: cleanCode(data?.code),
       kind: kind as "fold" | "check" | "call" | "raiseTo",
       to: data?.to ?? 0,
+      nickname: optionalName(data?.nickname),
     };
   })
   .handler(async ({ data }) => {
     return locked(async (sql) => {
-      const player = await ensure(sql, data.token, null);
+      const player = await ensure(sql, data.token, data.nickname);
       const room = await roomByCode(sql, data.code);
       await sql`select id from poker_rooms where id = ${room.id} for update`;
       await progress(sql, room.id);

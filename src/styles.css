@@ -57,6 +57,7 @@
   margin: 0 auto;
   position: relative;
   background: #000;
+  overflow-x: hidden;
 }
 
 .splash {
@@ -348,21 +349,25 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 12px;
+  min-width: 0;
 }
 
 .net-value {
   margin: 6px 0 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: 56px;
+  font-size: clamp(36px, 12vw, 56px);
   letter-spacing: -0.03em;
   line-height: 0.9;
 }
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, max-content);
-  gap: 8px 28px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
   margin: 22px 0 18px;
 }
 
@@ -373,23 +378,31 @@
 }
 
 .stats strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: 28px;
+  font-size: clamp(20px, 6vw, 28px);
 }
 
 .hand-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  padding: 16px 0;
+  padding: 14px 0;
+  min-width: 0;
 }
 
 .hand-name {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 24px;
+  font-size: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .hand-when {
@@ -400,8 +413,10 @@
 
 .pnl {
   font-family: var(--font-serif);
-  font-size: 26px;
+  font-size: clamp(16px, 4.6vw, 22px);
   font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .pnl.up {
@@ -607,6 +622,25 @@
   letter-spacing: 0.06em;
   color: #d9d4cc;
   background: #000;
+  position: relative;
+}
+
+.mini-d {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f4efe4;
+  color: #111;
+  border: 1px solid #c6a15b;
+  font-size: 10px;
+  font-style: normal;
+  font-family: var(--font-sans);
+  display: grid;
+  place-items: center;
+  line-height: 1;
 }
 
 .avatar.hot {
@@ -620,10 +654,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+.seat-name,
+.seat-role {
+  max-width: 108px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
 .seat-name {
   font-family: var(--font-serif);
   font-size: 15px;
   color: #a19d96;
+}
+
+.seat-role {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #8f8c86;
 }
 
 .open-seat {
@@ -1139,39 +1188,55 @@
   }
 }
 
-@media (max-width: 799px) and (orientation: portrait) {
+@media (max-width: 900px) and (orientation: portrait) {
+  .table-screen {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .arena {
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+
   .felt {
-    width: 76%;
-    height: 40%;
-    top: 40%;
+    width: 90%;
+    height: 70%;
+    top: 52%;
   }
 
   .pot-line {
-    top: 28%;
+    top: 34%;
+  }
+
+  .pot-line strong {
+    font-size: 24px;
   }
 
   .board {
-    top: 42%;
+    top: 48%;
     gap: 4px;
   }
 
+  .board .card {
+    width: 40px;
+    height: 56px;
+  }
+
   .center-status {
-    top: 52%;
-    max-width: 48%;
-    font-size: 16px;
+    top: 66%;
+    max-width: 72%;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .card {
-    width: 42px;
-    height: 60px;
-  }
-
-  .card .rank {
-    font-size: 16px;
-  }
-
-  .card .suit {
-    font-size: 16px;
+  .hero-cards .card {
+    width: 52px;
+    height: 74px;
   }
 
   .card.mini {
@@ -1180,36 +1245,115 @@
   }
 
   .house-dealer {
-    width: 86px;
-    top: 14%;
+    width: 64px;
+    top: 0;
   }
 
   .house-dealer svg {
-    width: 86px;
+    width: 64px;
   }
 
-  .computer-cta {
-    top: 64%;
-  }
-
-  .screen-title {
-    font-size: 46px;
-  }
-
-  .table-name {
-    font-size: 26px;
+  .dealer {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
   }
 
   .avatar {
     width: 44px;
     height: 44px;
+    font-size: 13px;
+  }
+
+  .seat {
+    min-width: 0;
+    max-width: 96px;
+  }
+
+  .seat-name,
+  .seat-role {
+    max-width: 96px;
+  }
+
+  .dock {
+    flex-shrink: 0;
+    gap: 6px;
+    background: #000;
+    padding: 4px 12px calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .dock-main {
+    display: grid;
+    width: 100%;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "cards id"
+      "left left"
+      "presets presets";
+    gap: 8px 12px;
+    align-items: center;
+    flex-wrap: unset;
+  }
+
+  .hero-cards {
+    grid-area: cards;
+    justify-content: flex-start;
+  }
+
+  .hero-id {
+    grid-area: id;
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .dock-left {
+    grid-area: left;
+    display: flex;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .dock-left .pill {
+    flex: 1;
+    min-height: 46px;
+    font-size: 20px;
+    padding: 0 12px;
+  }
+
+  .presets {
+    grid-area: presets;
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+
+  .preset {
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px;
+  }
+
+  .dock-raise {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .pill.solid {
+    min-height: 46px;
+    min-width: 88px;
+    font-size: 20px;
   }
 
   .corner-tools {
     position: relative;
     left: auto;
     bottom: auto;
-    padding: 0 16px;
+    flex-shrink: 0;
+    padding: 0 12px 4px;
+  }
+
+  .screen-title {
+    font-size: clamp(32px, 10vw, 42px);
   }
 
   .seat-holes {

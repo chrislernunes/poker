@@ -10,8 +10,11 @@ import {
   freshDeck,
   legalActions,
   potSize,
+  repairHand,
+  sanitizeHand,
   shuffle,
   startHand,
+  type Action,
   type Card,
   type Hand,
 } from "./engine.ts";
@@ -230,3 +233,98 @@ describe("hold'em", () => {
     }
   });
 });
+
+function rngOf(seed: number): () => number {
+  let x = seed >>> 0;
+  return () => {
+    x = (1664525 * x + 1013904223) >>> 0;
+    return x / 4294967296;
+  };
+}
+
+function pickAction(hand: Hand, rng: () => number): Action {
+  const seat = hand.toAct;
+  const legal = seat == null ? null : legalActions(hand, seat);
+  if (!legal) return { type: "check" };
+  const options: Action[] = [];
+  if (legal.fold) options.push({ type: "fold" });
+  if (legal.check) options.push({ type: "check" });
+  if (legal.call > 0) options.push({ type: "call" });
+  if (legal.minTo != null) {
+    options.push({ type: "raiseTo", to: legal.minTo });
+    options.push({ type: "raiseTo", to: legal.maxTo });
+  }
+  return options[Math.floor(rng() * options.length)] ?? { type: "check" };
+}
+
+describe("fuzz", () => {
+  it("conserves chips across random all-ins and bot lines", () => {
+    for (let n = 0; n < 400; n += 1) {
+      const rng = rngOf(n + 11);
+      const count = 2 + Math.floor(rng() * 5);
+      const bb = 20;
+      const players = Array.from({ length: count }, (_, seat) => ({
+        seat,
+        playerId: `p${seat}`,
+        nickname: `P${seat}`,
+        stack: bb + Math.floor(rng() * 40) * bb,
+      }));
+      if (rng() < 0.15) players[0]!.stack = bb;
+      let hand = startHand({
+        players,
+        dealerSeat: Math.floor(rng() * count),
+        sb: 10,
+        bb,
+        rng,
+      });
+      const start = chipPool(hand);
+      let guard = 0;
+      while (!hand.settled && guard < 80) {
+        const seat = hand.toAct;
+        if (seat == null) {
+          hand = repairHand(hand);
+          break;
+        }
+        const action = guard % 3 === 0 ? botDecision(hand, rng) : pickAction(hand, rng);
+        const legal = legalActions(hand, seat);
+        const ok =
+          legal != null &&
+          ((action.type === "fold" && legal.fold) ||
+            (action.type === "check" && legal.check) ||
+            (action.type === "call" && legal.call > 0) ||
+            (action.type === "raiseTo" && legal.minTo != null && action.to >= legal.minTo && action.to <= legal.maxTo));
+        hand = applyAction(hand, seat, ok ? action : legal?.check ? { type: "check" } : legal?.call ? { type: "call" } : { type: "fold" });
+        assert.equal(chipPool(hand), start, `hand ${n} step ${guard}`);
+        guard += 1;
+      }
+      const clean = sanitizeHand(hand);
+      assert.equal(chipPool(clean), start, `sanitize ${n}`);
+      assert.equal(clean.settled || hand.settled, true);
+    }
+  });
+});
+
+describe("corrupt hands", () => {
+  it("voids duplicates and missing cards without dropping chips", () => {
+    const hand = startHand({
+      players: players(2, 500),
+      dealerSeat: 0,
+      sb: 10,
+      bb: 20,
+      deck: deckFor(["As", "Kd", "Qh", "Jc", "Ts", "9s", "8h", "7d", "6c"]),
+    });
+    const start = chipPool(hand);
+    const dup = structuredClone(hand);
+    dup.seats[1]!.hole = [dup.seats[0]!.hole[0]!, dup.seats[1]!.hole[1]!];
+    const wiped = sanitizeHand(dup);
+    assert.equal(wiped.message, "Hand voided");
+    assert.equal(chipPool(wiped), start);
+    assert.equal(wiped.seats[0]!.stack, wiped.seats[0]!.startStack);
+
+    const blank = structuredClone(hand);
+    blank.seats[0]!.hole = ["", "Kd"];
+    assert.equal(sanitizeHand(blank).message, "Hand voided");
+    assert.equal(describeHolding(["", "Kd"], []), "");
+  });
+});
+

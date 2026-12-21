@@ -22,19 +22,61 @@ export function whenLabel(iso: string): string {
 
 const KEY = "poker.token";
 const NAME = "poker.name";
+let memoryToken = "";
+let memoryName = "";
+
+function readStore(key: string): string {
+  try {
+    return localStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+}
+
+function writeStore(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private browsing */
+  }
+}
+
+function cookieGet(name: string): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1] ?? "") : "";
+}
+
+function cookieSet(name: string, value: string) {
+  if (typeof document === "undefined") return;
+  document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=31536000; Path=/; SameSite=Lax`;
+}
 
 export function sessionToken(): string {
-  const existing = localStorage.getItem(KEY);
-  if (existing && /^[a-zA-Z0-9-]{16,80}$/.test(existing)) return existing;
+  const fromStore = memoryToken || readStore(KEY) || cookieGet("poker_token");
+  if (fromStore && /^[a-zA-Z0-9-]{16,80}$/.test(fromStore)) {
+    memoryToken = fromStore;
+    writeStore(KEY, fromStore);
+    cookieSet("poker_token", fromStore);
+    return fromStore;
+  }
   const token = crypto.randomUUID();
-  localStorage.setItem(KEY, token);
+  memoryToken = token;
+  writeStore(KEY, token);
+  cookieSet("poker_token", token);
   return token;
 }
 
 export function savedName(): string {
-  return localStorage.getItem(NAME) ?? "";
+  return memoryName || readStore(NAME) || cookieGet("poker_name") || "";
 }
 
 export function saveName(name: string) {
-  localStorage.setItem(NAME, name);
+  memoryName = name;
+  writeStore(NAME, name);
+  cookieSet("poker_name", name);
+}
+
+export function session(): { token: string; nickname: string } {
+  return { token: sessionToken(), nickname: savedName() };
 }

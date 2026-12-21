@@ -184,14 +184,18 @@ export function describeScore(score: number): string {
 }
 
 export function describeHolding(hole: Card[], board: Card[]): string {
-  if (hole.length < 2) return "";
-  if (board.length === 0) {
-    if (hole[0]![0] === hole[1]![0]) return `Pair of ${RANK_PLURAL[rv(hole[0]!)]}`;
-    return `${RANK_WORD[Math.max(rv(hole[0]!), rv(hole[1]!))]} high`;
+  try {
+    if (hole.length < 2 || !hole[0] || !hole[1]) return "";
+    if (board.length === 0) {
+      if (hole[0][0] === hole[1][0]) return `Pair of ${RANK_PLURAL[rv(hole[0])]}`;
+      return `${RANK_WORD[Math.max(rv(hole[0]), rv(hole[1]))]} high`;
+    }
+    const cards = [...hole, ...board];
+    if (cards.length < 5) return describeHolding(hole, []);
+    return describeScore(bestScore(cards));
+  } catch {
+    return "";
   }
-  const cards = [...hole, ...board];
-  if (cards.length < 5) return describeHolding(hole, []);
-  return describeScore(bestScore(cards));
 }
 
 function ordered(hand: Hand): Seat[] {
@@ -284,15 +288,20 @@ function awardShowdown(hand: Hand) {
     const active = work.filter((w) => w.left > 0);
     const level = Math.min(...active.map((w) => w.left));
     let pot = 0;
-    const eligible: Seat[] = [];
+    const contributed: { seat: Seat; take: number }[] = [];
     for (const w of work) {
       if (w.left <= 0) continue;
       const take = Math.min(level, w.left);
       w.left -= take;
       pot += take;
-      if (!w.seat.folded) eligible.push(w.seat);
+      contributed.push({ seat: w.seat, take });
     }
-    if (pot === 0 || eligible.length === 0) break;
+    if (pot === 0) break;
+    const eligible = contributed.filter((c) => !c.seat.folded).map((c) => c.seat);
+    if (eligible.length === 0) {
+      for (const c of contributed) gains.set(c.seat.seat, (gains.get(c.seat.seat) ?? 0) + c.take);
+      continue;
+    }
     let best = -1;
     const scored = eligible.map((s) => {
       const cards = [...s.hole, ...hand.board].filter((c) => c && c.length >= 2);
@@ -573,6 +582,57 @@ export function repairHand(hand: Hand): Hand {
   if (roundComplete(next)) next.toAct = null;
   if (next.toAct == null) closeBetting(next);
   return next;
+}
+
+const CARD_RE = /^[2-9TJQKA][cdhs]$/;
+
+function cardsOk(hand: Hand): boolean {
+  const seen = new Set<string>();
+  const take = (card: string) => {
+    if (!CARD_RE.test(card) || seen.has(card)) return false;
+    seen.add(card);
+    return true;
+  };
+  if (!hand.board.every(take)) return false;
+  for (const seat of hand.seats) {
+    if (seat.stack < 0 || seat.totalCommit < 0 || seat.streetCommit < 0) return false;
+    if (!take(seat.hole[0] ?? "") || !take(seat.hole[1] ?? "")) return false;
+  }
+  return hand.deck.every(take);
+}
+
+/** Return every chip to the stack it started the hand on. Used when a hand is corrupt. */
+export function voidHand(hand: Hand): Hand {
+  const next = structuredClone(hand);
+  for (const seat of next.seats) {
+    seat.stack = seat.startStack;
+    seat.streetCommit = 0;
+    seat.totalCommit = 0;
+    seat.folded = true;
+    seat.allIn = false;
+    seat.acted = true;
+    seat.lastAction = "";
+  }
+  next.settled = true;
+  next.revealed = false;
+  next.stage = "complete";
+  next.toAct = null;
+  next.winners = [];
+  next.message = "Hand voided";
+  return next;
+}
+
+/** Repair a live hand, or void it if the cards or chip totals no longer add up. */
+export function sanitizeHand(hand: Hand): Hand {
+  try {
+    if (hand.seats.length < 2 || !cardsOk(hand)) return voidHand(hand);
+    const next = hand.settled || hand.stage === "complete" || hand.stage === "showdown" ? hand : repairHand(hand);
+    const started = next.seats.reduce((sum, seat) => sum + seat.startStack, 0);
+    if (chipPool(next) !== started) return voidHand(hand);
+    return next;
+  } catch {
+    return voidHand(hand);
+  }
 }
 
 function preflopTier(hole: [Card, Card]): number {

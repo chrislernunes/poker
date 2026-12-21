@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchHistory, type HistoryView } from "@/lib/poker/api";
-import { fmt, fmtSigned, sessionToken, whenLabel } from "@/lib/poker/format";
+import { fmt, fmtSigned, session, whenLabel } from "@/lib/poker/format";
 import { BottomNav, PlayingCard } from "./ui";
 
 const EMPTY: HistoryView = { net: 0, hands: 0, winRate: null, biggest: 0, series: [], rows: [] };
@@ -11,15 +11,22 @@ export function HistoryScreen() {
 
   useEffect(() => {
     let stop = false;
-    fetchHistory({ data: { token: sessionToken() } })
-      .then((next) => {
-        if (!stop) setView(next);
-      })
-      .catch((err: unknown) => {
-        if (!stop) setError(err instanceof Error ? err.message : "History unavailable");
-      });
+    const load = () => {
+      fetchHistory({ data: session() })
+        .then((next) => {
+          if (stop) return;
+          setView(next);
+          setError("");
+        })
+        .catch((err: unknown) => {
+          if (!stop) setError(err instanceof Error ? err.message : "History unavailable");
+        });
+    };
+    load();
+    const id = window.setInterval(load, 4000);
     return () => {
       stop = true;
+      window.clearInterval(id);
     };
   }, []);
 

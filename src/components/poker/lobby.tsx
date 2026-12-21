@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { fetchLobby, joinTable, type LobbyView } from "@/lib/poker/api";
-import { fmt, savedName, saveName, sessionToken } from "@/lib/poker/format";
+import { fmt, savedName, saveName, session } from "@/lib/poker/format";
 import { BottomNav, NameDialog } from "./ui";
 
 const FALLBACK: LobbyView["tables"] = [
@@ -20,9 +20,11 @@ export function LobbyScreen() {
   useEffect(() => {
     let stop = false;
     const load = () => {
-      fetchLobby({ data: { token: sessionToken() } })
+      fetchLobby({ data: session() })
         .then((next) => {
-          if (!stop) setView(next);
+          if (stop) return;
+          if (next.nickname) saveName(next.nickname);
+          setView(next);
         })
         .catch(() => {
           if (!stop) setError("The room list is unavailable");
@@ -39,7 +41,7 @@ export function LobbyScreen() {
   const go = async (target: string, nickname: string) => {
     setError("");
     try {
-      await joinTable({ data: { token: sessionToken(), code: target, nickname } });
+      await joinTable({ data: { ...session(), code: target, nickname } });
       saveName(nickname);
       await navigate({ to: "/table/$code", params: { code: target.toLowerCase() } });
     } catch (err) {
@@ -62,10 +64,10 @@ export function LobbyScreen() {
     <main className="phone">
       <div className="screen-pad">
         <header className="lobby-head">
-          <h1 className="screen-title">{savedName() ? `Hi, ${savedName()}` : "Lobby"}</h1>
+          <h1 className="screen-title">{(view?.nickname || savedName()) ? `Hi, ${view?.nickname || savedName()}!` : "Lobby"}</h1>
           <div>
             <p className="chips-label">CHIPS</p>
-            <p className="chips-value">{view ? fmt(view.bankroll) : "100,000"}</p>
+            <p className="chips-value">{view ? fmt(view.bankroll) : "—"}</p>
           </div>
         </header>
         <div className="rule-gold" />
