@@ -39,11 +39,18 @@
   }
 
   button,
-  input {
+  input,
+  textarea {
     font: inherit;
     color: inherit;
     background: none;
     border: none;
+  }
+
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   button:disabled {
@@ -766,6 +773,30 @@
   font-size: 18px;
 }
 
+.rebuy {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex: none;
+}
+
+.rebuy-plus {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #111;
+  color: var(--color-gold-2);
+  border: 1px solid var(--color-gold);
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
 .menu {
   position: absolute;
   top: 52px;
@@ -1069,32 +1100,58 @@
 .name-gate {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.82);
-  display: grid;
-  place-items: center;
-  z-index: 20;
-  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 18vh 16px 16px;
+  z-index: 40;
 }
 
 .name-card {
-  width: min(360px, 100%);
+  width: min(260px, 86vw);
+  background: #111;
+  border: 1px solid #3a3428;
+  border-radius: 16px;
+  padding: 14px 14px 12px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
 }
 
 .name-card h2 {
   margin: 0;
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: 40px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
 }
 
 .name-card input {
   width: 100%;
-  margin-top: 18px;
-  min-height: 48px;
+  margin-top: 10px;
+  min-height: 40px;
   border-bottom: 1px solid var(--color-gold);
   font-family: var(--font-serif);
-  font-size: 28px;
+  font-size: 18px;
   outline: none;
+}
+
+.name-error {
+  margin: 8px 0 0;
+  color: var(--color-bad);
+  font-size: 13px;
+}
+
+.name-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.name-card .pill {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 16px;
 }
 
 .empty-note {

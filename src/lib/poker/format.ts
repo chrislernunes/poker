@@ -80,3 +80,30 @@ export function saveName(name: string) {
 export function session(): { token: string; nickname: string } {
   return { token: sessionToken(), nickname: savedName() };
 }
+
+const CHIPS = "poker.chips";
+
+export function cachedChips(): number | null {
+  try {
+    const raw = localStorage.getItem(CHIPS);
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveChips(n: number) {
+  try {
+    localStorage.setItem(CHIPS, String(Math.trunc(n)));
+  } catch {
+    /* private browsing */
+  }
+}
+
+export function tidyName(name: string): string | null {
+  const t = name.replace(/\s+/g, " ").trim().slice(0, 14);
+  if (t.length < 2 || !/^[A-Za-z0-9][A-Za-z0-9 .'-]{0,13}$/.test(t)) return null;
+  return t;
+}

@@ -10,7 +10,7 @@ import {
   type SeatView,
   type TableView,
 } from "@/lib/poker/api";
-import { fmt, savedName, saveName, session } from "@/lib/poker/format";
+import { fmt, savedName, saveName, session, tidyName } from "@/lib/poker/format";
 import { ChipLogo, HandRankings, NameDialog, PlayingCard } from "./ui";
 
 const POS: Record<string, { x: number; y: number }[]> = {
@@ -101,6 +101,8 @@ export function TableScreen({ code }: { code: string }) {
   const [menu, setMenu] = useState(false);
   const [hands, setHands] = useState(false);
   const [askSeat, setAskSeat] = useState<number | null>(null);
+  const [nameError, setNameError] = useState("");
+  const [naming, setNaming] = useState(false);
   const [raiseTo, setRaiseTo] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const busy = useRef(false);
@@ -187,9 +189,29 @@ export function TableScreen({ code }: { code: string }) {
     }
   };
 
-  const sit = (seat: number, nickname: string) => {
-    saveName(nickname);
-    void run(() => joinTable({ data: { ...session(), code, nickname, seat } }));
+  const sit = async (seat: number, nickname: string) => {
+    const clean = tidyName(nickname);
+    if (!clean) {
+      setNameError("Use 2–14 letters");
+      setAskSeat(seat);
+      return;
+    }
+    if (busy.current) return;
+    busy.current = true;
+    setNaming(true);
+    setNameError("");
+    setError("");
+    try {
+      setView(await joinTable({ data: { ...session(), code, nickname: clean, seat } }));
+      saveName(clean);
+      setAskSeat(null);
+    } catch (err) {
+      setNameError(err instanceof Error ? err.message : "Could not sit");
+      setAskSeat(seat);
+    } finally {
+      busy.current = false;
+      setNaming(false);
+    }
   };
 
   if (!view) {
@@ -272,8 +294,11 @@ export function TableScreen({ code }: { code: string }) {
                 style={{ left: `${p.x}%`, top: `${p.y}%` }}
                 onClick={() => {
                   const name = savedName();
-                  if (name) sit(seat.seat, name);
-                  else setAskSeat(seat.seat);
+                  if (name) void sit(seat.seat, name);
+                  else {
+                    setNameError("");
+                    setAskSeat(seat.seat);
+                  }
                 }}
               >
                 <span className="open-ring">+</span>
@@ -330,8 +355,9 @@ export function TableScreen({ code }: { code: string }) {
 
       {!yourTurn && heroSeat != null ? (
         <div className="corner-tools">
-          <button aria-label="Rebuy" onClick={() => void run(() => rebuy({ data: { ...session(), code } }))}>
+          <button className="rebuy" aria-label="Buy in" onClick={() => void run(() => rebuy({ data: { ...session(), code } }))}>
             <ChipLogo size={46} />
+            <span className="rebuy-plus" aria-hidden="true">+</span>
           </button>
           <button
             className="sit"
@@ -430,14 +456,16 @@ export function TableScreen({ code }: { code: string }) {
 
       {askSeat != null ? (
         <NameDialog
-          initial=""
+          initial={savedName()}
           title="Your name"
           action="Sit"
-          onClose={() => setAskSeat(null)}
+          error={nameError}
+          busy={naming}
+          onClose={() => {
+            if (!naming) setAskSeat(null);
+          }}
           onSubmit={(name) => {
-            const seat = askSeat;
-            setAskSeat(null);
-            sit(seat, name);
+            if (askSeat != null) void sit(askSeat, name);
           }}
         />
       ) : null}

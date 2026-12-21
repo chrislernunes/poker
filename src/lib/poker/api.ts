@@ -546,9 +546,9 @@ async function wealth(sql: Sql, playerId: string, bankroll: number): Promise<num
   return bankroll + num(rows[0]?.n);
 }
 
-async function settleListed(sql: Sql) {
+async function settleSeated(sql: Sql, playerId: string) {
   const rooms = await sql<{ id: string }>`
-    select id from poker_rooms where listed = true and is_private = false order by id
+    select room_id as id from poker_seats where player_id = ${playerId}
   `;
   for (const room of rooms) {
     await sql.query("savepoint room_step");
@@ -918,8 +918,8 @@ export const fetchLobby = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data }): Promise<LobbyView> => {
     return locked(async (sql) => {
-      await ensure(sql, data.token, data.nickname);
-      await settleListed(sql);
+      const player = await ensure(sql, data.token, data.nickname);
+      await settleSeated(sql, player.id);
       const fresh = await ensure(sql, data.token, null);
       const tables = await sql<{
         code: string; name: string; small_blind: number; big_blind: number;
@@ -964,8 +964,8 @@ export const fetchHistory = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data }): Promise<HistoryView> => {
     return locked(async (sql) => {
-      await settleListed(sql);
       const player = await ensure(sql, data.token, data.nickname);
+      await settleSeated(sql, player.id);
       const stats = await sql<{ hands: number; wins: number; biggest: number; net: number }>`
         select count(*)::int as hands,
                coalesce(sum(case when delta > 0 then 1 else 0 end), 0)::int as wins,

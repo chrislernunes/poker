@@ -16,6 +16,7 @@ type Snap = {
 
 let chain: Promise<unknown> = Promise.resolve();
 let appliedEtag: string | null = null;
+let lastStable: string | null = null;
 
 function auth() {
   return { token: process.env.BLOB_READ_WRITE_TOKEN, access: "private" as const };
@@ -197,21 +198,25 @@ async function runLedger<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
     if (remote.snap && remote.etag !== appliedEtag) {
       await withTransaction((sql) => importSnap(sql, remote.snap as Snap));
       appliedEtag = remote.etag;
+      lastStable = null;
     }
     let pending: Snap | null = null;
+    let encoded = "";
     const result = await withTransaction(async (sql) => {
-      const before = stable(await exportSnap(sql));
       const out = await fn(sql);
       const after = await exportSnap(sql);
-      if (stable(after) !== before) pending = after;
+      encoded = stable(after);
+      if (encoded !== lastStable) pending = after;
       return out;
     });
     if (!pending) return result;
     try {
       appliedEtag = await writeLedger(pending, appliedEtag);
+      lastStable = encoded;
       return result;
     } catch (err) {
       appliedEtag = null;
+      lastStable = null;
       if (err instanceof BlobPreconditionFailedError && attempt < 4) continue;
       throw new Error("Table is busy, try again");
     }

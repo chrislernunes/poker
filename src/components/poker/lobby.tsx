@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { fetchLobby, joinTable, type LobbyView } from "@/lib/poker/api";
-import { fmt, savedName, saveName, session } from "@/lib/poker/format";
+import { fmt, cachedChips, savedName, saveChips, saveName, session, tidyName } from "@/lib/poker/format";
 import { BottomNav, NameDialog } from "./ui";
 
 const FALLBACK: LobbyView["tables"] = [
@@ -14,24 +14,38 @@ const FALLBACK: LobbyView["tables"] = [
 export function LobbyScreen() {
   const navigate = useNavigate();
   const [view, setView] = useState<LobbyView | null>(null);
+  const [chips, setChips] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<null | { code: string }>(null);
+  const [nameError, setNameError] = useState("");
+  const [joining, setJoining] = useState(false);
 
   useEffect(() => {
+    const cached = cachedChips();
+    if (cached != null) setChips(cached);
     let stop = false;
+    let inflight = false;
     const load = () => {
+      if (inflight) return;
+      inflight = true;
       fetchLobby({ data: session() })
         .then((next) => {
           if (stop) return;
           if (next.nickname) saveName(next.nickname);
+          saveChips(next.bankroll);
+          setChips(next.bankroll);
           setView(next);
+          setError("");
         })
         .catch(() => {
           if (!stop) setError("The room list is unavailable");
+        })
+        .finally(() => {
+          inflight = false;
         });
     };
     load();
-    const id = window.setInterval(load, 2500);
+    const id = window.setInterval(load, 8000);
     return () => {
       stop = true;
       window.clearInterval(id);
@@ -39,13 +53,25 @@ export function LobbyScreen() {
   }, []);
 
   const go = async (target: string, nickname: string) => {
+    const clean = tidyName(nickname);
+    if (!clean) {
+      setNameError("Use 2–14 letters");
+      setPending({ code: target });
+      return;
+    }
+    setNameError("");
     setError("");
+    setJoining(true);
     try {
-      await joinTable({ data: { ...session(), code: target, nickname } });
-      saveName(nickname);
+      await joinTable({ data: { ...session(), code: target, nickname: clean } });
+      saveName(clean);
+      setPending(null);
       await navigate({ to: "/table/$code", params: { code: target.toLowerCase() } });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not join");
+      setNameError(err instanceof Error ? err.message : "Could not join");
+      setPending({ code: target });
+    } finally {
+      setJoining(false);
     }
   };
 
@@ -55,6 +81,7 @@ export function LobbyScreen() {
       void go(code, name);
       return;
     }
+    setNameError("");
     setPending({ code });
   };
 
@@ -67,7 +94,7 @@ export function LobbyScreen() {
           <h1 className="screen-title">{(view?.nickname || savedName()) ? `Hi, ${view?.nickname || savedName()}!` : "Lobby"}</h1>
           <div>
             <p className="chips-label">CHIPS</p>
-            <p className="chips-value">{view ? fmt(view.bankroll) : "—"}</p>
+            <p className="chips-value">{chips == null ? "—" : fmt(chips)}</p>
           </div>
         </header>
         <div className="rule-gold" />
@@ -95,14 +122,16 @@ export function LobbyScreen() {
       <BottomNav active="lobby" />
       {pending ? (
         <NameDialog
-          initial=""
+          initial={savedName()}
           title="Your name"
           action="Join"
-          onClose={() => setPending(null)}
+          error={nameError}
+          busy={joining}
+          onClose={() => {
+            if (!joining) setPending(null);
+          }}
           onSubmit={(name) => {
-            const next = pending;
-            setPending(null);
-            void go(next.code, name);
+            void go(pending.code, name);
           }}
         />
       ) : null}

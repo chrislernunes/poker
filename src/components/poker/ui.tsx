@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { cardLabel } from "@/lib/poker/engine";
 
@@ -70,34 +71,52 @@ export function NameDialog({
   initial,
   title,
   action,
+  error = "",
+  busy = false,
   onClose,
   onSubmit,
 }: {
   initial: string;
   title: string;
   action: string;
+  error?: string;
+  busy?: boolean;
   onClose: () => void;
   onSubmit: (name: string) => void;
 }) {
+  const [name, setName] = useState(initial);
   return (
-    <div className="name-gate" role="dialog" aria-modal="true" aria-labelledby="name-title">
+    <div className="name-gate" onClick={onClose}>
       <form
         className="name-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="name-title"
+        onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          onSubmit(String(data.get("name") ?? ""));
+          if (!busy) onSubmit(name);
         }}
       >
         <h2 id="name-title">{title}</h2>
-        <div className="gold-rule" />
-        <input name="name" defaultValue={initial} placeholder="Your name" autoFocus maxLength={14} />
-        <div style={{ display: "flex", gap: 12, marginTop: 22 }}>
-          <button type="button" className="pill" onClick={onClose}>
+        <input
+          name="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Your name"
+          autoFocus
+          maxLength={14}
+          autoComplete="nickname"
+          enterKeyHint="done"
+          disabled={busy}
+        />
+        {error ? <p className="name-error">{error}</p> : null}
+        <div className="name-actions">
+          <button type="button" className="pill" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" className="pill solid">
-            {action}
+          <button type="submit" className="pill solid" disabled={busy}>
+            {busy ? "…" : action}
           </button>
         </div>
       </form>
