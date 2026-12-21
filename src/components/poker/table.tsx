@@ -11,7 +11,7 @@ import {
   type TableView,
 } from "@/lib/poker/api";
 import { fmt, savedName, saveName, sessionToken } from "@/lib/poker/format";
-import { ChipLogo, NameDialog, PlayingCard } from "./ui";
+import { ChipLogo, HandRankings, NameDialog, PlayingCard } from "./ui";
 
 const POS: Record<number, { x: number; y: number }[]> = {
   6: [
@@ -64,15 +64,18 @@ export function TableScreen({ code }: { code: string }) {
   const [view, setView] = useState<TableView | null>(null);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
+  const [hands, setHands] = useState(false);
   const [askSeat, setAskSeat] = useState<number | null>(null);
   const [raiseTo, setRaiseTo] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const busy = useRef(false);
+  const seen = useRef("");
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 250);
+    if (!view?.hand?.deadline) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [view?.hand?.deadline]);
 
   useEffect(() => {
     let stop = false;
@@ -94,15 +97,19 @@ export function TableScreen({ code }: { code: string }) {
       try {
         const next = await fetchTable({ data: { token: sessionToken(), code } });
         if (!stop) {
-          setView(next);
-          setError("");
+          const sig = JSON.stringify(next);
+          if (sig !== seen.current) {
+            seen.current = sig;
+            setView(next);
+          }
+          setError((prev) => (prev ? "" : prev));
         }
       } catch (err) {
         if (!stop) setError(err instanceof Error ? err.message : "Table unavailable");
       }
     };
     void tick();
-    const id = window.setInterval(() => void tick(), 900);
+    const id = window.setInterval(() => void tick(), 1100);
     return () => {
       stop = true;
       window.clearInterval(id);
@@ -175,21 +182,29 @@ export function TableScreen({ code }: { code: string }) {
           <div className="menu-backdrop" onClick={() => setMenu(false)} />
           <div className="menu">
             <p>{view.name}</p>
-            <p className="code">{view.code.toUpperCase()}</p>
-            {heroSeat != null ? (
-              <button
-                onClick={() => {
-                  setMenu(false);
-                  void run(async () => {
-                    const next = await leaveTable({ data: { token: sessionToken(), code } });
-                    await navigate({ to: "/lobby" });
-                    return next;
-                  });
-                }}
-              >
-                Leave game
-              </button>
-            ) : null}
+            <button
+              onClick={() => {
+                setMenu(false);
+                setHands(true);
+              }}
+            >
+              Hands
+            </button>
+            <button
+              onClick={() => {
+                setMenu(false);
+                void (async () => {
+                  try {
+                    if (heroSeat != null) await leaveTable({ data: { token: sessionToken(), code } });
+                  } catch {
+                    /* still leave the room */
+                  }
+                  await navigate({ to: "/lobby" });
+                })();
+              }}
+            >
+              Leave game
+            </button>
           </div>
         </>
       ) : null}
@@ -391,6 +406,7 @@ export function TableScreen({ code }: { code: string }) {
           }}
         />
       ) : null}
+      {hands ? <HandRankings onClose={() => setHands(false)} /> : null}
     </main>
   );
 }

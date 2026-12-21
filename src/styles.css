@@ -149,6 +149,13 @@
   gap: 16px;
 }
 
+.lobby-head .screen-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  font-size: clamp(36px, 9vw, 52px);
+}
+
 .screen-title {
   margin: 0;
   font-family: var(--font-serif);
@@ -156,6 +163,7 @@
   font-size: 52px;
   line-height: 0.95;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .chips-label {
@@ -192,23 +200,23 @@
 
 .table-row {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px 14px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px 14px;
   align-items: center;
-  padding: 22px 0 8px;
+  padding: 16px 0 14px;
 }
 
 .table-name {
   margin: 0;
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: 30px;
+  font-size: 32px;
   letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .table-meta {
-  grid-column: 1 / -1;
-  margin: 0;
+  margin: 4px 0 0;
   color: var(--color-muted);
   font-size: 13px;
 }
@@ -421,8 +429,18 @@
   transform-style: preserve-3d;
 }
 
+.card.muted {
+  background: #8d8d8d;
+  color: #2c2c2c;
+  box-shadow: none;
+}
+
+.card.muted.red {
+  color: #6d3a3a;
+}
+
 .card.flip {
-  animation: cardFlip 0.45s ease;
+  animation: cardFlip 0.42s ease;
 }
 
 @keyframes cardFlip {
@@ -744,10 +762,117 @@
 
 .menu button {
   text-align: left;
-  min-height: 40px;
+  min-height: 44px;
   color: var(--color-ivory);
   font-family: var(--font-serif);
-  font-size: 18px;
+  font-size: 22px;
+}
+
+.rank-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  justify-content: center;
+  animation: fadeIn 0.18s ease;
+}
+
+.rank-sheet {
+  width: min(520px, 100%);
+  height: 100%;
+  overflow: auto;
+  background: #000;
+  padding: 22px 22px 48px;
+  animation: sheetIn 0.22s ease;
+}
+
+.rank-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.rank-head h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 48px;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+
+.rank-head .rule-short {
+  margin: 12px 0 0;
+}
+
+.rank-x {
+  color: var(--color-gold-2);
+  font-size: 34px;
+  line-height: 1;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.rank-end {
+  margin: 8px 0 10px;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #8f8c86;
+}
+
+.rank-end.weak {
+  margin-top: 14px;
+}
+
+.rank-row {
+  display: grid;
+  grid-template-columns: 28px minmax(72px, 0.7fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+}
+
+.rank-no {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  color: var(--color-gold-2);
+}
+
+.rank-name {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  line-height: 1.05;
+  white-space: pre-line;
+}
+
+.rank-cards {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.rank-cards .card.mini {
+  width: 34px;
+  height: 48px;
+}
+
+.seat,
+.bet,
+.dealer,
+.pot-line {
+  transition: left 0.35s ease, top 0.35s ease, opacity 0.25s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sheetIn {
+  from { transform: translateY(12px); opacity: 0.6; }
+  to { transform: none; opacity: 1; }
 }
 
 .dock {

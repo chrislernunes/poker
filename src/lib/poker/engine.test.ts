@@ -192,11 +192,41 @@ describe("hold'em", () => {
       const seat = hand.toAct;
       assert.notEqual(seat, null);
       const action = botDecision(hand, () => 0.2);
+      const legal = legalActions(hand, seat!);
+      assert.ok(legal);
+      if (action.type === "fold") assert.equal(legal!.fold, true);
+      if (action.type === "check") assert.equal(legal!.check, true);
+      if (action.type === "call") assert.ok(legal!.call > 0);
+      if (action.type === "raiseTo") {
+        assert.ok(legal!.minTo != null && action.to >= legal!.minTo && action.to <= legal!.maxTo);
+      }
       hand = applyAction(hand, seat!, action);
       assert.equal(chipPool(hand), start);
       guard += 1;
     }
     assert.equal(hand.settled, true);
     assert.equal(chipPool(hand), start);
+  });
+
+  it("plays twenty computer hands without an illegal action", () => {
+    for (let n = 0; n < 20; n += 1) {
+      let hand = startHand({
+        players: players(2, 2_000),
+        dealerSeat: n % 2,
+        sb: 10,
+        bb: 20,
+        rng: () => ((n * 17 + 3) % 100) / 100,
+      });
+      const start = chipPool(hand);
+      let guard = 0;
+      while (!hand.settled && guard < 60) {
+        const seat = hand.toAct!;
+        const action = botDecision(hand, () => ((guard * 13 + n) % 10) / 10);
+        hand = applyAction(hand, seat, action);
+        assert.equal(chipPool(hand), start);
+        guard += 1;
+      }
+      assert.equal(hand.settled, true);
+    }
   });
 });

@@ -57,38 +57,34 @@ export function LobbyScreen() {
   };
 
   const tables = view?.tables.length ? view.tables : FALLBACK;
-  const greeting = savedName() ? `Hi, ${savedName()}!` : "Lobby";
 
   return (
     <main className="phone">
       <div className="screen-pad">
         <header className="lobby-head">
-          <h1 className="screen-title">{greeting}</h1>
+          <h1 className="screen-title">{savedName() ? `Hi, ${savedName()}` : "Lobby"}</h1>
           <div>
             <p className="chips-label">CHIPS</p>
             <p className="chips-value">{view ? fmt(view.bankroll) : "100,000"}</p>
           </div>
         </header>
         <div className="rule-gold" />
-        <p className="house-note">
-          {view ? view.houseSeated : 0}/{view?.houseMax ?? 6} seated · six players in the whole room
-        </p>
-        <p className="flash">{error}</p>
+        {error ? <p className="flash">{error}</p> : null}
         {tables.map((table) => (
           <div key={table.code}>
             <article className="table-row">
-              <h2 className="table-name">{table.name}</h2>
+              <div>
+                <h2 className="table-name">{table.name}</h2>
+                <p className="table-meta">
+                  Blinds {fmt(table.sb)} / {fmt(table.bb)} · Buy-in {fmt(table.buyIn)}
+                </p>
+              </div>
               <span className="seat-count">
                 {table.seated}/{table.max}
               </span>
-              <p className="table-meta">
-                Blinds {fmt(table.sb)} / {fmt(table.bb)} · Buy-in {fmt(table.buyIn)}
-              </p>
-              <div className="row-actions">
-                <button className="join" onClick={() => ask(table.code)}>
-                  Join
-                </button>
-              </div>
+              <button className="join" onClick={() => ask(table.code)}>
+                Join
+              </button>
             </article>
             <div className="hairline" />
           </div>

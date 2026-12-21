@@ -7,6 +7,7 @@ import {
   describeHolding,
   forceFold,
   legalActions,
+  repairHand,
   startHand,
   type Card,
   type Hand,
@@ -402,21 +403,28 @@ async function persist(sql: Sql, handId: string, hand: Hand) {
 }
 
 async function completeHand(sql: Sql, room: Room, live: { row: HandRow; seats: HSRow[] }) {
-  const pot = live.seats.reduce((sum, s) => sum + s.total_commit, 0);
+  const closed = await sql<{ id: string }>`
+    update poker_hands set status = 'complete', to_act = null, deadline = null
+    where id = ${live.row.id} and status = 'showdown'
+    returning id
+  `;
+  if (closed.length === 0) return;
+  const pot = live.seats.reduce((sum, s) => sum + num(s.total_commit), 0);
   for (const s of live.seats) {
+    const stack = num(s.stack);
+    const start = num(s.start_stack);
     await sql`
-      update poker_seats set stack = ${s.stack}
-      where room_id = ${room.id} and seat_index = ${s.seat_index} and player_id = ${s.player_id}
+      update poker_seats set stack = ${stack}
+      where room_id = ${room.id} and seat_index = ${num(s.seat_index)} and player_id = ${s.player_id}
     `;
     await sql`
       insert into poker_results (hand_id, player_id, room_name, hole, delta, pot)
       values (
         ${live.row.id}, ${s.player_id}, ${room.name}, ${s.hole},
-        ${s.stack - s.start_stack}, ${pot}
+        ${stack - start}, ${pot}
       )
     `;
   }
-  await sql`update poker_hands set status = 'complete', to_act = null, deadline = null where id = ${live.row.id}`;
 }
 
 async function sweepRoom(sql: Sql, roomId: string) {
@@ -509,17 +517,103 @@ async function topUpBots(sql: Sql, room: Room) {
   }
 }
 
-async function playerIsBot(sql: Sql, id: string): Promise<boolean> {
-  const rows = await sql<{ is_bot: boolean }>`select is_bot from poker_players where id = ${id} limit 1`;
-  return flag(rows[0]?.is_bot);
+async function wealth(sql: Sql, playerId: string, bankroll: number): Promise<number> {
+  const rows = await sql<{ n: number }>`
+    select coalesce(sum(stack), 0)::int as n from poker_seats where player_id = ${playerId}
+  `;
+  return bankroll + num(rows[0]?.n);
 }
 
-function decideBot(hand: Hand): Hand {
-  if (hand.toAct == null) return hand;
+async function settleListed(sql: Sql) {
+  const rooms = await sql<{ id: string }>`
+    select id from poker_rooms where listed = true and is_private = false order by id
+  `;
+  for (const room of rooms) await progress(sql, room.id);
+}
+
+function playActor(hand: Hand, bot: boolean): Hand {
+  const before = hand.toAct;
+  const apply = (next: Hand) => {
+    if (!next.settled && next.toAct === before) return repairHand(next);
+    return next;
+  };
   try {
-    return applyAction(hand, hand.toAct, botDecision(hand));
+    if (!bot) return apply(autoAct(hand));
+    const legal = hand.toAct == null ? null : legalActions(hand, hand.toAct);
+    const action = botDecision(hand);
+    const ok =
+      legal != null &&
+      ((action.type === "fold" && legal.fold) ||
+        (action.type === "check" && legal.check) ||
+        (action.type === "call" && legal.call > 0) ||
+        (action.type === "raiseTo" && legal.minTo != null && action.to >= legal.minTo && action.to <= legal.maxTo));
+    if (ok && hand.toAct != null) return apply(applyAction(hand, hand.toAct, action));
+    return apply(autoAct(hand));
   } catch {
-    return autoAct(hand);
+    try {
+      return apply(autoAct(hand));
+    } catch {
+      return repairHand(hand);
+    }
+  }
+}
+
+async function progress(sql: Sql, roomId: string) {
+  try {
+    await sql`select id from poker_rooms where id = ${roomId} for update`;
+    const bots = await sql<{ id: string }>`select id from poker_players where is_bot = true`;
+    const botIds = new Set(bots.map((b) => b.id));
+    for (let guard = 0; guard < 16; guard += 1) {
+      const room = await roomById(sql, roomId);
+      const live = await loadLive(sql, roomId);
+      if (!live) {
+        await sweepRoom(sql, roomId);
+        if ((await humanCount(sql, roomId)) === 0) {
+          await clearBots(sql, roomId);
+          return;
+        }
+        await topUpBots(sql, room);
+        const started = await tryStart(sql, room);
+        if (!started) return;
+        continue;
+      }
+      if (live.row.status === "showdown") {
+        if (Date.now() < stamp(live.row.reveal_until)) return;
+        await completeHand(sql, room, live);
+        continue;
+      }
+      let hand = toHand(live);
+      const actorNow = hand.toAct == null ? null : hand.seats.find((s) => s.seat === hand.toAct);
+      if (hand.settled || hand.toAct == null || !actorNow || actorNow.folded || actorNow.allIn) {
+        hand = repairHand(hand);
+        await persist(sql, live.row.id, hand);
+        continue;
+      }
+      let steps = 0;
+      while (steps < 16 && !hand.settled && hand.toAct != null) {
+        const actor = hand.seats.find((s) => s.seat === hand.toAct);
+        const bot = actor ? botIds.has(actor.playerId) : false;
+        const timedOut = steps === 0 && stamp(live.row.deadline) > 0 && Date.now() >= stamp(live.row.deadline);
+        if (!bot && !timedOut) break;
+        const next = playActor(hand, bot);
+        if (!next.settled && next.toAct === hand.toAct && next.stage === hand.stage) break;
+        hand = next;
+        steps += 1;
+      }
+      if (steps === 0) {
+        if (stamp(live.row.deadline) === 0 && hand.toAct != null) {
+          await sql`
+            update poker_hands set deadline = ${new Date(Date.now() + TURN_MS).toISOString()}
+            where id = ${live.row.id}
+          `;
+        }
+        return;
+      }
+      await persist(sql, live.row.id, hand);
+      if (!hand.settled) return;
+    }
+  } catch (err) {
+    console.error("poker progress", roomId, err instanceof Error ? err.message : err);
   }
 }
 
@@ -651,37 +745,6 @@ async function tryStart(sql: Sql, room: Room): Promise<boolean> {
   return true;
 }
 
-async function progress(sql: Sql, roomId: string) {
-  for (let i = 0; i < 48; i += 1) {
-    const room = await roomById(sql, roomId);
-    const live = await loadLive(sql, roomId);
-    if (!live) {
-      await sweepRoom(sql, roomId);
-      if ((await humanCount(sql, roomId)) === 0) {
-        await clearBots(sql, roomId);
-        return;
-      }
-      await topUpBots(sql, room);
-      const started = await tryStart(sql, room);
-      if (!started) return;
-      continue;
-    }
-    if (live.row.status === "showdown") {
-      if (Date.now() < stamp(live.row.reveal_until)) return;
-      await completeHand(sql, room, live);
-      continue;
-    }
-    let hand = toHand(live);
-    if (hand.toAct == null) return;
-    const actor = hand.seats.find((s) => s.seat === hand.toAct);
-    const bot = actor ? await playerIsBot(sql, actor.playerId) : false;
-    const timedOut = stamp(live.row.deadline) > 0 && Date.now() >= stamp(live.row.deadline);
-    if (!bot && !timedOut) return;
-    hand = bot ? decideBot(hand) : autoAct(hand);
-    await persist(sql, live.row.id, hand);
-  }
-}
-
 async function roomById(sql: Sql, id: string): Promise<Room> {
   const rows = await sql<Room>`select * from poker_rooms where id = ${id} limit 1`;
   const room = rows[0];
@@ -801,7 +864,9 @@ export const fetchLobby = createServerFn({ method: "POST" })
   .validator((data: { token?: string } | undefined) => ({ token: cleanToken(data?.token) }))
   .handler(async ({ data }): Promise<LobbyView> => {
     return locked(async (sql) => {
-      const player = await ensure(sql, data.token, null);
+      await ensure(sql, data.token, null);
+      await settleListed(sql);
+      const fresh = await ensure(sql, data.token, null);
       const tables = await sql<{
         code: string; name: string; small_blind: number; big_blind: number;
         buy_in: number; max_seats: number; seated: number;
@@ -814,11 +879,15 @@ export const fetchLobby = createServerFn({ method: "POST" })
         group by r.id
         order by r.big_blind desc, r.name asc
       `;
-      const order = ["high-rollers", "fifty", "the-ten"];
-      tables.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
+      const order = ["high-rollers", "fifty", "the-ten", "computer"];
+      tables.sort((a, b) => {
+        const ia = order.indexOf(a.code);
+        const ib = order.indexOf(b.code);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      });
       return {
-        bankroll: player.bankroll,
-        nickname: player.nickname,
+        bankroll: await wealth(sql, fresh.id, fresh.bankroll),
+        nickname: fresh.nickname,
         houseSeated: await seatedCount(sql),
         houseMax: HOUSE_CAP,
         tables: tables.map((t) => ({

@@ -221,9 +221,17 @@ function draw(hand: Hand): Card {
   return card;
 }
 
+function drawSafe(hand: Hand): Card | null {
+  return hand.deck.pop() ?? null;
+}
+
 function burnAndDeal(hand: Hand, n: number) {
-  draw(hand);
-  for (let i = 0; i < n; i += 1) hand.board.push(draw(hand));
+  drawSafe(hand);
+  for (let i = 0; i < n; i += 1) {
+    const card = drawSafe(hand);
+    if (!card) return;
+    hand.board.push(card);
+  }
 }
 
 function commit(seat: Seat, amount: number) {
@@ -287,7 +295,8 @@ function awardShowdown(hand: Hand) {
     if (pot === 0 || eligible.length === 0) break;
     let best = -1;
     const scored = eligible.map((s) => {
-      const score = bestScore([...s.hole, ...hand.board]);
+      const cards = [...s.hole, ...hand.board].filter((c) => c && c.length >= 2);
+      const score = cards.length >= 5 ? bestScore(cards) : 0;
       if (score > best) best = score;
       return { s, score };
     });
@@ -315,7 +324,9 @@ function awardShowdown(hand: Hand) {
   hand.toAct = null;
   if (profitable.length === 1) {
     const s = profitable[0]!.s;
-    hand.message = `${s.nickname} wins · ${describeScore(bestScore([...s.hole, ...hand.board]))}`;
+    const cards = [...s.hole, ...hand.board].filter((c) => c && c.length >= 2);
+    const name = cards.length >= 5 ? describeScore(bestScore(cards)) : "the pot";
+    hand.message = `${s.nickname} wins · ${name}`;
   } else if (profitable.length === 0) {
     hand.message = `Split pot · ${involved.map((n) => n.s.nickname).join(", ")}`;
   } else {
@@ -544,9 +555,24 @@ export function forceFold(hand: Hand, seat: number): Hand {
 export function autoAct(hand: Hand): Hand {
   if (hand.toAct == null || hand.settled) return hand;
   const legal = legalActions(hand, hand.toAct);
-  if (!legal) return hand;
+  if (!legal) return repairHand(hand);
   if (legal.check) return applyAction(hand, hand.toAct, { type: "check" });
-  return applyAction(hand, hand.toAct, { type: "fold" });
+  if (legal.fold) return applyAction(hand, hand.toAct, { type: "fold" });
+  if (legal.call > 0) return applyAction(hand, hand.toAct, { type: "call" });
+  return hand;
+}
+
+/** Unstick a hand whose actor cannot act, without inventing chips. */
+export function repairHand(hand: Hand): Hand {
+  if (hand.settled || hand.stage === "complete") return hand;
+  const next = structuredClone(hand);
+  const actor = next.toAct == null ? null : next.seats.find((s) => s.seat === next.toAct);
+  if (next.toAct != null && (!actor || actor.folded || actor.allIn)) {
+    next.toAct = actorAfter(next);
+  }
+  if (roundComplete(next)) next.toAct = null;
+  if (next.toAct == null) closeBetting(next);
+  return next;
 }
 
 function preflopTier(hole: [Card, Card]): number {
@@ -587,31 +613,39 @@ export function botDecision(hand: Hand, rng: () => number = Math.random): Action
   const tier = madeTier(me.hole, hand.board);
   const price = facing / (pot + Math.max(facing, 1));
 
-  if (legal.minTo != null) {
-    const raise =
-      tier >= 4 ||
-      (tier === 3 && rng() < 0.72) ||
-      (tier === 2 && facing === 0 && rng() < 0.5) ||
-      (tier <= 1 && facing === 0 && rng() < 0.14);
-    if (raise) {
-      const frac = tier >= 4 ? 0.95 : tier === 3 ? 0.7 : 0.5;
-      const bump = Math.max(hand.bb, Math.round((pot + facing) * frac));
-      const raw = hand.currentBet === 0 ? me.streetCommit + bump : hand.currentBet + bump;
-      const to = Math.round(Math.min(legal.maxTo, Math.max(legal.minTo, raw)));
-      if (to > me.streetCommit && to <= legal.maxTo) return { type: "raiseTo", to };
-    }
+  const sizedRaise = (raw: number): Action | null => {
+    if (legal.minTo == null) return null;
+    const to = Math.round(Math.min(legal.maxTo, Math.max(legal.minTo, raw)));
+    if (!Number.isInteger(to) || to < legal.minTo || to > legal.maxTo || to <= me.streetCommit) return null;
+    return { type: "raiseTo", to };
+  };
+
+  const wantRaise =
+    legal.minTo != null &&
+    (tier >= 4 ||
+      (tier >= 3 && rng() < 0.7) ||
+      (tier === 2 && (facing === 0 || price < 0.3) && rng() < 0.5) ||
+      (tier <= 1 && facing === 0 && rng() < 0.2));
+
+  if (wantRaise) {
+    const frac = tier >= 4 ? 0.9 : tier === 3 ? 0.66 : 0.45;
+    const bump = Math.max(hand.lastRaise || hand.bb, Math.round((pot + facing) * frac));
+    const raw = hand.currentBet === 0 ? me.streetCommit + Math.max(hand.bb, bump) : Math.max(legal.minTo ?? 0, hand.currentBet + bump);
+    const raised = sizedRaise(raw);
+    if (raised) return raised;
   }
 
   if (facing === 0 && legal.check) return { type: "check" };
   const call =
-    tier >= 3 ||
-    (tier === 2 && price <= 0.4) ||
-    (tier === 1 && price <= 0.25) ||
-    (tier === 0 && price <= 0.15 && rng() < 0.35);
+    tier >= 2 ||
+    (tier === 1 && price <= 0.4) ||
+    (tier === 0 && price <= 0.22) ||
+    (facing > 0 && facing <= hand.bb * 2 && tier >= 1);
   if (call && facing > 0) return { type: "call" };
-  if (legal.fold) return { type: "fold" };
+  if (legal.fold && facing > 0) return { type: "fold" };
   if (legal.check) return { type: "check" };
-  return { type: "call" };
+  if (facing > 0) return { type: "call" };
+  return { type: "check" };
 }
 
 export function potSize(hand: Hand): number {
