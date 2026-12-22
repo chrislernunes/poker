@@ -37,8 +37,8 @@ export function LobbyScreen() {
           setView(next);
           setError("");
         })
-        .catch(() => {
-          if (!stop) setError("The room list is unavailable");
+        .catch((err: unknown) => {
+          if (!stop) setError(err instanceof Error && err.message ? err.message : "The room list is unavailable");
         })
         .finally(() => {
           inflight = false;

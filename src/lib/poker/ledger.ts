@@ -22,6 +22,23 @@ function auth() {
   return { token: process.env.BLOB_READ_WRITE_TOKEN, access: "private" as const };
 }
 
+/** get() returns a weak tag (W/"…"). ifMatch only accepts the strong tag ("…"). */
+function strongEtag(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const strong = value.trim().replace(/^W\//i, "");
+  return strong.length > 0 ? strong : null;
+}
+
+function isPrecondition(err: unknown): boolean {
+  if (err instanceof BlobPreconditionFailedError) return true;
+  return err instanceof Error && /precondition/i.test(`${err.name} ${err.message}`);
+}
+
+function logLedger(label: string, err: unknown) {
+  const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  console.error(`poker ledger ${label}: ${message}`);
+}
+
 function queue<T>(fn: () => Promise<T>): Promise<T> {
   const run = chain.then(fn, fn);
   chain = run.then(
@@ -177,7 +194,7 @@ async function readLedger(): Promise<{ etag: string | null; snap: Snap | null; u
   const text = await new Response(result.stream).text();
   const snap = JSON.parse(text) as Snap;
   if (!snap || snap.v !== 1) throw new Error("Ledger is unreadable");
-  return { etag: result.blob.etag, snap, unchanged: false };
+  return { etag: strongEtag(result.blob.etag), snap, unchanged: false };
 }
 
 async function writeLedger(snap: Snap, etag: string | null): Promise<string> {
@@ -187,18 +204,48 @@ async function writeLedger(snap: Snap, etag: string | null): Promise<string> {
     allowOverwrite: true,
     contentType: "application/json",
     cacheControlMaxAge: 60,
-    ifMatch: etag ?? undefined,
+    ...(etag ? { ifMatch: etag } : {}),
   });
-  return saved.etag;
+  return strongEtag(saved.etag) ?? saved.etag;
+}
+
+/** Conditional write, then one unconditional overwrite. Never throws. */
+async function persistSnap(snap: Snap, etag: string | null): Promise<{ etag: string | null; retry: boolean }> {
+  try {
+    return { etag: await writeLedger(snap, etag), retry: false };
+  } catch (err) {
+    if (etag && isPrecondition(err)) return { etag: null, retry: true };
+    try {
+      return { etag: await writeLedger(snap, null), retry: false };
+    } catch (again) {
+      logLedger("write", again);
+      return { etag: null, retry: false };
+    }
+  }
 }
 
 async function runLedger<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const remote = await readLedger();
+  let last: T | undefined;
+  let ran = false;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    let remote: { etag: string | null; snap: Snap | null; unchanged: boolean };
+    try {
+      remote = await readLedger();
+    } catch (err) {
+      logLedger("read", err);
+      if (ran) return last as T;
+      return withTransaction(fn);
+    }
     if (remote.snap && remote.etag !== appliedEtag) {
-      await withTransaction((sql) => importSnap(sql, remote.snap as Snap));
-      appliedEtag = remote.etag;
-      lastStable = null;
+      try {
+        await withTransaction((sql) => importSnap(sql, remote.snap as Snap));
+        appliedEtag = remote.etag;
+        lastStable = null;
+      } catch (err) {
+        logLedger("import", err);
+        if (ran) return last as T;
+        return withTransaction(fn);
+      }
     }
     let pending: Snap | null = null;
     let encoded = "";
@@ -209,19 +256,23 @@ async function runLedger<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
       if (encoded !== lastStable) pending = after;
       return out;
     });
+    last = result;
+    ran = true;
     if (!pending) return result;
-    try {
-      appliedEtag = await writeLedger(pending, appliedEtag);
+    const saved = await persistSnap(pending, appliedEtag);
+    if (saved.etag) {
+      appliedEtag = saved.etag;
       lastStable = encoded;
       return result;
-    } catch (err) {
+    }
+    if (saved.retry && attempt < 2) {
       appliedEtag = null;
       lastStable = null;
-      if (err instanceof BlobPreconditionFailedError && attempt < 4) continue;
-      throw new Error("Table is busy, try again");
+      continue;
     }
+    return result;
   }
-  throw new Error("Table is busy, try again");
+  return last as T;
 }
 
 /** Neon when configured. Otherwise one shared blob so a cold start keeps players, chips and history. */
