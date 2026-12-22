@@ -107,3 +107,16 @@ export function tidyName(name: string): string | null {
   if (t.length < 2 || !/^[A-Za-z0-9][A-Za-z0-9 .'-]{0,13}$/.test(t)) return null;
   return t;
 }
+
+export const CLOTHS = ["green", "red", "grey", "blue", "white"] as const;
+export type Cloth = (typeof CLOTHS)[number];
+const CLOTH = "poker.cloth";
+
+export function savedCloth(): Cloth {
+  const value = readStore(CLOTH);
+  return (CLOTHS as readonly string[]).includes(value) ? (value as Cloth) : "green";
+}
+
+export function saveCloth(cloth: Cloth) {
+  writeStore(CLOTH, cloth);
+}

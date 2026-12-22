@@ -46,10 +46,20 @@ export function PlayingCard({
   } catch {
     return <div className={`card empty${mini ? " mini" : ""}`} />;
   }
+  const tone = card[1] === "h" ? "hearts" : card[1] === "d" ? "diamonds" : card[1] === "c" ? "clubs" : "spades";
   return (
-    <div className={`card flip${face.red ? " red" : ""}${mini ? " mini" : ""}${muted ? " muted" : ""}`}>
+    <div className={`card flip ${tone}${mini ? " mini" : ""}${muted ? " muted" : ""}`}>
       <span className="rank">{face.rank}</span>
-      <span className="suit">{face.suit}</span>
+      <span className="pip">{face.suit}</span>
+      <span className="suit" aria-hidden="true">
+        {face.suit}
+      </span>
+      {mini ? null : (
+        <>
+          <span className="rank corner">{face.rank}</span>
+          <span className="pip corner">{face.suit}</span>
+        </>
+      )}
     </div>
   );
 }
