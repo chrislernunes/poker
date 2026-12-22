@@ -1,4 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { HistoryScreen } from "@/components/poker/history";
+import { ProfileScreen } from "@/components/poker/profile";
 
-export const Route = createFileRoute("/history")({ component: HistoryScreen });
+export const Route = createFileRoute("/history")({ component: ProfileScreen });

@@ -1,3 +1,5 @@
+import { CLOTHS, type ClothId } from "@/lib/poker/cloth";
+
 export function fmt(n: number): string {
   return Math.abs(Math.trunc(n)).toLocaleString("en-US");
 }
@@ -108,15 +110,87 @@ export function tidyName(name: string): string | null {
   return t;
 }
 
-export const CLOTHS = ["green", "red", "grey", "blue", "white"] as const;
-export type Cloth = (typeof CLOTHS)[number];
+export type Cloth = ClothId;
+export type FontStyle = "classic" | "modern" | "editorial";
+export type Appearance = "dark" | "light";
+export type AvatarId =
+  | "arjun"
+  | "marcus"
+  | "viktor"
+  | "meera"
+  | "sofia"
+  | "zara"
+  | "kenji"
+  | "rafael"
+  | "isla"
+  | "noor"
+  | "omar"
+  | "henrik";
+
+export const AVATAR_IDS: AvatarId[] = [
+  "arjun",
+  "marcus",
+  "viktor",
+  "meera",
+  "sofia",
+  "zara",
+  "kenji",
+  "rafael",
+  "isla",
+  "noor",
+  "omar",
+  "henrik",
+];
+
 const CLOTH = "poker.cloth";
+const FONT = "poker.font";
+const APPEARANCE = "poker.appearance";
+const AVATAR = "poker.avatar";
+
+const LEGACY_CLOTH: Record<string, Cloth> = {
+  green: "emerald",
+  red: "oxblood",
+  grey: "obsidian",
+  blue: "sapphire",
+  white: "white",
+};
 
 export function savedCloth(): Cloth {
   const value = readStore(CLOTH);
-  return (CLOTHS as readonly string[]).includes(value) ? (value as Cloth) : "green";
+  if ((CLOTHS as readonly string[]).includes(value)) return value as Cloth;
+  return LEGACY_CLOTH[value] ?? "oxblood";
 }
 
 export function saveCloth(cloth: Cloth) {
   writeStore(CLOTH, cloth);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("poker-look"));
+}
+
+export function savedFont(): FontStyle {
+  const value = readStore(FONT);
+  return value === "modern" || value === "editorial" ? value : "classic";
+}
+
+export function saveFont(font: FontStyle) {
+  writeStore(FONT, font);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("poker-look"));
+}
+
+export function savedAppearance(): Appearance {
+  return readStore(APPEARANCE) === "light" ? "light" : "dark";
+}
+
+export function saveAppearance(appearance: Appearance) {
+  writeStore(APPEARANCE, appearance);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("poker-look"));
+}
+
+export function savedAvatar(): AvatarId {
+  const value = readStore(AVATAR);
+  return (AVATAR_IDS as readonly string[]).includes(value) ? (value as AvatarId) : "arjun";
+}
+
+export function saveAvatar(id: AvatarId) {
+  writeStore(AVATAR, id);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("poker-look"));
 }

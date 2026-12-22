@@ -1,6 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { cardLabel } from "@/lib/poker/engine";
+import {
+  savedAppearance,
+  savedAvatar,
+  savedCloth,
+  savedFont,
+  type Appearance,
+  type AvatarId,
+  type Cloth,
+  type FontStyle,
+} from "@/lib/poker/format";
+
+export function useLook(): { cloth: Cloth; font: FontStyle; appearance: Appearance; avatar: AvatarId } {
+  const [look, setLook] = useState<{ cloth: Cloth; font: FontStyle; appearance: Appearance; avatar: AvatarId }>({
+    cloth: "oxblood",
+    font: "classic",
+    appearance: "dark",
+    avatar: "arjun",
+  });
+  useEffect(() => {
+    const read = () =>
+      setLook({
+        cloth: savedCloth(),
+        font: savedFont(),
+        appearance: savedAppearance(),
+        avatar: savedAvatar(),
+      });
+    read();
+    window.addEventListener("poker-look", read);
+    window.addEventListener("storage", read);
+    return () => {
+      window.removeEventListener("poker-look", read);
+      window.removeEventListener("storage", read);
+    };
+  }, []);
+  return look;
+}
 
 export function ChipLogo({ size = 112 }: { size?: number }) {
   const slots = Array.from({ length: 8 }, (_, i) => i);
@@ -32,46 +68,52 @@ export function ChipLogo({ size = 112 }: { size?: number }) {
 
 export function PlayingCard({
   card,
-  mini = false,
+  size = "hero",
   muted = false,
+  back = false,
+  rotate = 0,
 }: {
   card?: string | null;
-  mini?: boolean;
+  size?: "hero" | "board" | "hole" | "mini";
   muted?: boolean;
+  back?: boolean;
+  rotate?: number;
 }) {
-  if (!card) return <div className={`card empty${mini ? " mini" : ""}`} />;
-  let face: { rank: string; suit: string; red: boolean };
+  const turn = rotate ? `rotate(${rotate}deg)` : undefined;
+  if (back || !card) {
+    return <div className={`pcard back ${size}`} style={{ transform: turn }} />;
+  }
+  let face: { rank: string; suit: string };
   try {
     face = cardLabel(card);
   } catch {
-    return <div className={`card empty${mini ? " mini" : ""}`} />;
+    return <div className={`pcard back ${size}`} style={{ transform: turn }} />;
   }
   const tone = card[1] === "h" ? "hearts" : card[1] === "d" ? "diamonds" : card[1] === "c" ? "clubs" : "spades";
   return (
-    <div className={`card flip ${tone}${mini ? " mini" : ""}${muted ? " muted" : ""}`}>
-      <span className="rank">{face.rank}</span>
-      <span className="pip">{face.suit}</span>
-      <span className="suit" aria-hidden="true">
-        {face.suit}
-      </span>
-      {mini ? null : (
-        <>
-          <span className="rank corner">{face.rank}</span>
-          <span className="pip corner">{face.suit}</span>
-        </>
-      )}
+    <div className={`pcard face ${tone} ${size}${muted ? " muted" : ""}`} style={{ transform: turn }}>
+      <b>{face.rank}</b>
+      <span>{face.suit}</span>
     </div>
   );
 }
 
-export function BottomNav({ active }: { active: "lobby" | "history" }) {
+export function BottomNav({ active }: { active: "lobby" | "profile" }) {
   return (
     <nav className="nav" aria-label="Primary">
       <Link to="/lobby" className={active === "lobby" ? "on" : ""}>
-        LOBBY
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <rect x="3" y="6" width="18" height="12" rx="6" />
+          <path d="M9 12h6" />
+        </svg>
+        Lobby
       </Link>
-      <Link to="/history" className={active === "history" ? "on" : ""}>
-        HISTORY
+      <Link to="/history" className={active === "profile" ? "on" : ""}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21c1-9 15-9 16 0" />
+        </svg>
+        Profile
       </Link>
     </nav>
   );
@@ -213,7 +255,7 @@ export function HandRankings({ onClose }: { onClose: () => void }) {
               <span className="rank-name">{row.name}</span>
               <span className="rank-cards">
                 {row.cards.map((c) => (
-                  <PlayingCard key={`${c.card}-${c.muted ? "m" : "f"}`} mini card={c.card} muted={c.muted} />
+                  <PlayingCard key={`${c.card}-${c.muted ? "m" : "f"}`} size="mini" card={c.card} muted={c.muted} />
                 ))}
               </span>
             </div>

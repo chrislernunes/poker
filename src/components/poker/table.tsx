@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   act,
+  addComputer,
   fetchTable,
   joinTable,
   leaveTable,
@@ -10,85 +11,23 @@ import {
   type SeatView,
   type TableView,
 } from "@/lib/poker/api";
-import { fmt, savedCloth, savedName, saveCloth, saveName, session, tidyName, type Cloth } from "@/lib/poker/format";
-import { ChipLogo, HandRankings, NameDialog, PlayingCard } from "./ui";
+import { CLOTH_THEMES } from "@/lib/poker/cloth";
+import { fmt, savedName, saveName, session, tidyName } from "@/lib/poker/format";
+import { HandRankings, NameDialog, PlayingCard, useLook } from "./ui";
 
-const POS: Record<string, { x: number; y: number }[]> = {
-  "6": [
-    { x: 50, y: 80 },
-    { x: 12, y: 54 },
-    { x: 20, y: 16 },
-    { x: 50, y: 8 },
-    { x: 80, y: 16 },
-    { x: 88, y: 54 },
-  ],
-  "6p": [
-    { x: 50, y: 76 },
-    { x: 20, y: 58 },
-    { x: 22, y: 28 },
-    { x: 50, y: 16 },
-    { x: 78, y: 28 },
-    { x: 80, y: 58 },
-  ],
-  "2": [
-    { x: 50, y: 78 },
-    { x: 16, y: 46 },
-  ],
-  "2p": [
-    { x: 72, y: 74 },
-    { x: 22, y: 26 },
-  ],
-  "9": [
-    { x: 50, y: 88 },
-    { x: 20, y: 76 },
-    { x: 8, y: 52 },
-    { x: 14, y: 18 },
-    { x: 34, y: 6 },
-    { x: 66, y: 6 },
-    { x: 86, y: 18 },
-    { x: 92, y: 52 },
-    { x: 80, y: 76 },
-  ],
-};
-
-function usePortrait() {
-  const [portrait, setPortrait] = useState(false);
+function useBoardScale() {
+  const [scale, setScale] = useState(1);
   useEffect(() => {
-    const query = window.matchMedia("(orientation: portrait) and (max-width: 900px)");
-    const apply = () => setPortrait(query.matches);
-    apply();
-    query.addEventListener("change", apply);
-    return () => query.removeEventListener("change", apply);
+    const fit = () => {
+      const next = Math.min(1.15, window.innerWidth / 390, window.innerHeight / 844);
+      setScale(Number.isFinite(next) && next > 0 ? next : 1);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
   }, []);
-  return portrait;
+  return scale;
 }
-
-function spot(seat: number, max: number, hero: number | null, portrait: boolean) {
-  const key = max <= 2 ? (portrait ? "2p" : "2") : portrait ? "6p" : max >= 9 ? "9" : "6";
-  const pts = POS[key] ?? POS["6"]!;
-  const shift = hero ?? 0;
-  const index = (seat - shift + max) % max;
-  return pts[index] ?? pts[0]!;
-}
-
-function toward(p: { x: number; y: number }, portrait: boolean) {
-  const targetY = portrait ? 40 : 44;
-  const pull = portrait ? 0.42 : 0.36;
-  const x = p.x + (50 - p.x) * pull;
-  const y = p.y + (targetY - p.y) * pull;
-  return {
-    x: Math.min(72, Math.max(28, x)),
-    y: Math.min(portrait ? 56 : 62, Math.max(portrait ? 22 : 28, y)),
-  };
-}
-
-const CLOTH_HEX: Record<Cloth, string> = {
-  green: "#146b3a",
-  red: "#9b2433",
-  grey: "#6b7078",
-  blue: "#1d4f8f",
-  white: "#f4f0e6",
-};
 
 function applyOptimistic(
   view: TableView,
@@ -139,20 +78,38 @@ function applyOptimistic(
   };
 }
 
-function buttonSpot(p: { x: number; y: number }, portrait: boolean) {
-  const side = p.x >= 50 ? (portrait ? -6 : -8) : portrait ? 6 : 8;
-  const pull = portrait ? 0.1 : 0.18;
-  const x = p.x + (50 - p.x) * pull + side;
-  const y = p.y + ((portrait ? 40 : 46) - p.y) * pull;
-  return {
-    x: Math.min(portrait ? 76 : 88, Math.max(portrait ? 24 : 14, x)),
-    y: Math.min(portrait ? 64 : 76, Math.max(portrait ? 16 : 16, y)),
-  };
-}
+const BOXES: Record<number, { l: number; t: number }[]> = {
+  1: [{ l: 115, t: 54 }],
+  2: [
+    { l: 16, t: 148 },
+    { l: 214, t: 148 },
+  ],
+  3: [
+    { l: 16, t: 168 },
+    { l: 115, t: 54 },
+    { l: 214, t: 168 },
+  ],
+  4: [
+    { l: 16, t: 112 },
+    { l: 214, t: 112 },
+    { l: 16, t: 196 },
+    { l: 214, t: 196 },
+  ],
+  6: [
+    { l: 115, t: 48 },
+    { l: 8, t: 104 },
+    { l: 222, t: 104 },
+    { l: 8, t: 168 },
+    { l: 222, t: 168 },
+    { l: 115, t: 214 },
+  ],
+};
 
 export function TableScreen({ code }: { code: string }) {
   const navigate = useNavigate();
-  const portrait = usePortrait();
+  const look = useLook();
+  const cloth = CLOTH_THEMES[look.cloth];
+  const scale = useBoardScale();
   const [view, setView] = useState<TableView | null>(null);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
@@ -161,32 +118,12 @@ export function TableScreen({ code }: { code: string }) {
   const [nameError, setNameError] = useState("");
   const [naming, setNaming] = useState(false);
   const [raiseTo, setRaiseTo] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
-  const [cloth, setCloth] = useState<Cloth>("green");
+  const [sized, setSized] = useState(false);
   const busy = useRef(false);
   const seen = useRef("");
 
   useEffect(() => {
-    if (!view?.hand?.deadline) return;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [view?.hand?.deadline]);
-
-  useEffect(() => {
     let stop = false;
-    const lock = async () => {
-      try {
-        const orientation = screen.orientation as ScreenOrientation & {
-          lock?: (orientation: string) => Promise<void>;
-        };
-        if (orientation && typeof orientation.lock === "function") {
-          await orientation.lock("landscape");
-        }
-      } catch {
-        /* orientation lock is best-effort on mobile browsers */
-      }
-    };
-    void lock();
     const tick = async () => {
       if (stop || busy.current) return;
       try {
@@ -208,40 +145,15 @@ export function TableScreen({ code }: { code: string }) {
     return () => {
       stop = true;
       window.clearInterval(id);
-      try {
-        const orientation = screen.orientation as ScreenOrientation & {
-          unlock?: () => void;
-        };
-        if (orientation && typeof orientation.unlock === "function") {
-          orientation.unlock();
-        }
-      } catch {
-        /* ignore */
-      }
     };
   }, [code]);
 
   const legal = view?.hand?.legal ?? null;
   useEffect(() => {
-    if (!legal?.minTo) return;
-    const pot = view?.hand?.pot ?? legal.minTo;
-    setRaiseTo(Math.min(legal.maxTo, Math.max(legal.minTo, pot)));
-  }, [legal?.minTo, legal?.maxTo, view?.hand?.pot, view?.hand?.stage, view?.hand?.yourTurn]);
-
-  const seconds = useMemo(() => {
-    const deadline = view?.hand?.deadline;
-    if (!deadline) return 0;
-    return Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000));
-  }, [now, view?.hand?.deadline]);
-
-  useEffect(() => {
-    setCloth(savedCloth());
-  }, []);
-
-  const pickCloth = (next: Cloth) => {
-    setCloth(next);
-    saveCloth(next);
-  };
+    if (legal?.minTo == null) return;
+    setRaiseTo(legal.minTo);
+    setSized(false);
+  }, [legal?.minTo, legal?.maxTo, view?.hand?.stage, view?.hand?.yourTurn]);
 
   const actNow = (kind: "fold" | "check" | "call" | "raiseTo", to?: number) => {
     if (busy.current || !view?.hand?.yourTurn) return;
@@ -305,260 +217,357 @@ export function TableScreen({ code }: { code: string }) {
     }
   };
 
+  const boardStyle = useMemo(
+    () =>
+      ({
+        transform: `scale(${scale})`,
+        "--accent": cloth.accent,
+        "--stripe-a": cloth.stripeA,
+        "--stripe-b": cloth.stripeB,
+        "--stripe-angle": `${cloth.angle}deg`,
+        "--face": cloth.face,
+        "--face-shadow": cloth.faceShadow,
+      }) as CSSProperties,
+    [scale, cloth],
+  );
+
   if (!view) {
     return (
-      <main className="table-screen">
-        <p className="center-status" style={{ position: "relative", top: "40vh" }}>
-          {error || "Taking your seat"}
-        </p>
+      <main className="table-screen" data-font={look.font}>
+        <p className="table-wait">{error || "Taking your seat"}</p>
       </main>
     );
   }
 
   const max = view.maxSeats <= 2 ? 2 : view.maxSeats >= 9 ? 9 : 6;
   const heroSeat = view.you.seat;
-  const hero = view.seats.find((s) => s.isHero);
+  const hero = view.seats.find((seat) => seat.isHero) ?? null;
+  const opponents = view.seats
+    .filter((seat) => !seat.empty && !seat.isHero)
+    .sort((a, b) => ((a.seat - (heroSeat ?? 0) + max) % max) - ((b.seat - (heroSeat ?? 0) + max) % max));
+  const boxes = BOXES[Math.min(6, Math.max(1, opponents.length))] ?? BOXES[1]!;
   const yourTurn = Boolean(view.hand?.yourTurn && legal);
-  const status = statusLine(view, seconds);
+  const hole = hero?.hole ?? null;
+  const showFaces = view.hand?.stage === "showdown" || view.hand?.stage === "complete";
+  const raising = Boolean(yourTurn && legal?.minTo != null && (legal.call === 0 || sized));
+  const primaryLabel = !legal
+    ? ""
+    : raising
+      ? `${legal.call > 0 ? "Raise" : "Bet"} ${fmt(Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo)))}`
+      : legal.call >= view.you.stack
+        ? "All-in"
+        : `Call ${fmt(legal.call)}`;
+
+  const chooseSize = (fraction: number | null) => {
+    if (!legal?.minTo) return;
+    setSized(true);
+    if (fraction == null) {
+      setRaiseTo(legal.maxTo);
+      return;
+    }
+    const pot = view.hand?.pot ?? legal.minTo;
+    setRaiseTo(Math.min(legal.maxTo, Math.max(legal.minTo, Math.round(pot * fraction))));
+  };
 
   return (
-    <main className="table-screen">
-      <div className="cloth-bar" role="group" aria-label="Table cloth">
-        {(["green", "red", "grey", "blue", "white"] as const).map((name) => (
-          <button
-            key={name}
-            type="button"
-            className={cloth === name ? "swatch on" : "swatch"}
-            style={{ background: CLOTH_HEX[name] }}
-            aria-label={`${name} cloth`}
-            onClick={() => pickCloth(name)}
-          />
-        ))}
-      </div>
-      <button className="icon-btn more" aria-label="Table menu" onClick={() => setMenu((open) => !open)}>
-        ···
-      </button>
-      {menu ? (
-        <>
-          <div className="menu-backdrop" onClick={() => setMenu(false)} />
-          <div className="menu">
-            <p>{view.name}</p>
-            <button
-              onClick={() => {
-                setMenu(false);
-                setHands(true);
-              }}
-            >
-              Hands
-            </button>
-            <div className="cloths" role="group" aria-label="Table cloth">
-              {(["green", "red", "grey", "blue", "white"] as const).map((name) => (
+    <main className="table-screen" data-font={look.font}>
+      <div className="table-fit" style={{ width: 390 * scale, height: 844 * scale }}>
+        <div className="table-board" style={boardStyle}>
+          <div className="dealer-pill" style={{ color: cloth.dealer }}>
+            Dealer
+          </div>
+          <button className="menu-hit" aria-label="Menu" onClick={() => setMenu((open) => !open)}>
+            ⋯
+          </button>
+          {error ? <p className="table-error">{error}</p> : null}
+          {menu ? (
+            <>
+              <button className="menu-shade" aria-label="Close menu" onClick={() => setMenu(false)} />
+              <div className="table-menu">
+                <p>{view.name}</p>
+                {yourTurn && legal?.fold && legal.check ? (
+                  <button
+                    onClick={() => {
+                      setMenu(false);
+                      actNow("fold");
+                    }}
+                  >
+                    Fold
+                  </button>
+                ) : null}
                 <button
-                  key={name}
-                  type="button"
-                  className={cloth === name ? "swatch on" : "swatch"}
-                  style={{ background: CLOTH_HEX[name] }}
-                  aria-label={`${name} cloth`}
-                  onClick={() => pickCloth(name)}
-                />
-              ))}
+                  onClick={() => {
+                    setMenu(false);
+                    setHands(true);
+                  }}
+                >
+                  Hand rankings
+                </button>
+                {heroSeat != null ? (
+                  <button
+                    onClick={() => {
+                      setMenu(false);
+                      void run(() => setSittingOut({ data: { ...session(), code, out: !view.you.sittingOut } }));
+                    }}
+                  >
+                    {view.you.sittingOut ? "Sit in" : "Sit out"}
+                  </button>
+                ) : null}
+                {heroSeat != null ? (
+                  <button
+                    onClick={() => {
+                      setMenu(false);
+                      void run(() => rebuy({ data: { ...session(), code } }));
+                    }}
+                  >
+                    Buy in
+                  </button>
+                ) : null}
+                {view.canAddComputer ? (
+                  <button
+                    onClick={() => {
+                      setMenu(false);
+                      void run(() => addComputer({ data: { ...session(), code } }));
+                    }}
+                  >
+                    Add computer
+                  </button>
+                ) : null}
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    void (async () => {
+                      try {
+                        if (heroSeat != null) await leaveTable({ data: { ...session(), code } });
+                      } catch {
+                        /* still leave the room */
+                      }
+                      await navigate({ to: "/lobby" });
+                    })();
+                  }}
+                >
+                  Leave game
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          <div
+            className="felt-outer"
+            style={{ background: cloth.outer, borderColor: cloth.outerBorder, boxShadow: cloth.shadow }}
+          />
+          <div className="felt-inner" style={{ background: cloth.inner, borderColor: cloth.accent }} />
+
+          {view.hand ? (
+            <div className="pot-read" style={{ color: cloth.feltInk }}>
+              Pot <b style={{ color: cloth.potNum }}>{fmt(view.hand.pot)}</b>
             </div>
-            <button
-              onClick={() => {
-                setMenu(false);
-                void (async () => {
-                  try {
-                    if (heroSeat != null) await leaveTable({ data: { ...session(), code } });
-                  } catch {
-                    /* still leave the room */
-                  }
-                  await navigate({ to: "/lobby" });
-                })();
+          ) : null}
+          <div className="board-row">
+            {(view.hand?.board ?? []).map((card, index, all) => {
+              const width = all.length * 52 + Math.max(0, all.length - 1) * 5;
+              const left = 195 - width / 2 + index * 57;
+              return (
+                <span key={card} className="board-slot" style={{ left }}>
+                  <PlayingCard card={card} size="board" />
+                </span>
+              );
+            })}
+          </div>
+          {view.hand?.handName ? (
+            <div className="hand-read" style={{ color: cloth.hand }}>
+              Your hand: {view.hand.handName}
+            </div>
+          ) : null}
+
+          {opponents.map((seat, index) => {
+            const box = boxes[index] ?? boxes[0]!;
+            const cardTop = box.t + 102 > 300 ? box.t - 46 : box.t + 60;
+            const reveal = Boolean(seat.hole && showFaces);
+            return (
+              <div key={seat.seat}>
+                <div
+                  className={seat.folded ? "opp dim" : "opp"}
+                  style={{
+                    left: box.l,
+                    top: box.t,
+                    background: cloth.pill,
+                    borderColor: cloth.accent,
+                    color: cloth.pillInk,
+                  }}
+                >
+                  <span className="opp-mark" style={{ background: cloth.accent }}>
+                    {initials(seat.nickname)}
+                  </span>
+                  <span className="opp-copy">
+                    {seatLine(seat)}
+                    <b>{fmt(seat.stack)}</b>
+                  </span>
+                </div>
+                {view.hand && !seat.folded && !seat.sittingOut ? (
+                  <>
+                    <span className="hole-slot" style={{ left: box.l + 47, top: cardTop }}>
+                      <PlayingCard
+                        size="hole"
+                        back={!reveal}
+                        card={reveal ? seat.hole?.[0] : undefined}
+                        rotate={-6}
+                      />
+                    </span>
+                    <span className="hole-slot" style={{ left: box.l + 82, top: cardTop }}>
+                      <PlayingCard
+                        size="hole"
+                        back={!reveal}
+                        card={reveal ? seat.hole?.[1] : undefined}
+                        rotate={6}
+                      />
+                    </span>
+                  </>
+                ) : null}
+                {seat.isDealer ? (
+                  <span
+                    className="puck"
+                    style={{
+                      left: Math.min(348, box.l + 151),
+                      top: box.t + 62,
+                      background: cloth.puck,
+                      color: cloth.puckInk,
+                    }}
+                  >
+                    D
+                  </span>
+                ) : null}
+                {view.hand && seat.streetCommit > 0 ? (
+                  <span
+                    className="wager"
+                    style={{
+                      left: box.l + 40,
+                      top: box.t < 130 ? box.t + 110 : box.t + 58,
+                      color: cloth.feltInk,
+                    }}
+                  >
+                    <i style={{ background: cloth.accent, borderColor: cloth.dash }} />
+                    <b>{fmt(seat.streetCommit)}</b>
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
+
+          {hole ? (
+            <>
+              <span className="hero-slot" style={{ left: 52, top: 554 }}>
+                <PlayingCard card={hole[0]} size="hero" rotate={-5} />
+              </span>
+              <span className="hero-slot" style={{ left: 110, top: 552 }}>
+                <PlayingCard card={hole[1]} size="hero" rotate={4} />
+              </span>
+            </>
+          ) : null}
+          {hero && view.hand && hero.streetCommit > 0 ? (
+            <span className="wager hero-wager" style={{ color: cloth.feltInk }}>
+              <i style={{ background: cloth.accent, borderColor: cloth.dash }} />
+              <b>{fmt(hero.streetCommit)}</b>
+            </span>
+          ) : null}
+          {hero ? (
+            <div
+              className="you-pill"
+              style={{
+                background: cloth.pill,
+                borderColor: cloth.accent,
+                boxShadow: `0 0 0 3px ${cloth.glow}`,
+                color: cloth.pillInk,
               }}
             >
-              Leave game
-            </button>
-          </div>
-        </>
-      ) : null}
-
-      <div className={`arena cloth-${cloth}`}>
-        <div className="felt" />
-        <HouseDealer />
-        {view.hand ? (
-          <div className="pot-line">
-            <span>POT</span>
-            <strong>{fmt(view.hand.pot)}</strong>
-          </div>
-        ) : null}
-        <div className="board">
-          {(view.hand?.board ?? []).map((card) => (
-            <PlayingCard key={card} card={card} />
-          ))}
-        </div>
-        {status ? <p className={status.gold ? "center-status gold" : "center-status"}>{status.text}</p> : null}
-
-        {view.seats.map((seat) => {
-          if (seat.empty || seat.isHero) return null;
-          const p = spot(seat.seat, max, heroSeat, portrait);
-          return <PlayerSeat key={seat.seat} seat={seat} x={p.x} y={p.y} />;
-        })}
-        {view.seats
-          .filter((s) => !s.empty && s.isDealer && !s.isHero)
-          .map((seat) => {
-            const origin = spot(seat.seat, max, heroSeat, portrait);
-            const puck = buttonSpot(origin, portrait);
-            return (
-              <span
-                key={`d-${seat.seat}`}
-                className="dealer"
-                style={{ left: `${puck.x}%`, top: `${puck.y}%` }}
-                aria-label="Dealer button"
-              >
-                D
-              </span>
-            );
-          })}
-        {view.seats
-          .filter(
-            (s) =>
-              !s.empty &&
-              view.hand &&
-              view.hand.stage !== "showdown" &&
-              view.hand.stage !== "complete" &&
-              (s.streetCommit > 0 || s.lastAction === "check"),
-          )
-          .map((seat) => {
-            const origin = spot(seat.seat, max, heroSeat, portrait);
-            const p = toward(origin, portrait);
-            return view.hand && seat.streetCommit > 0 ? (
-              <span key={`b-${seat.seat}`} className="bet" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-                {fmt(seat.streetCommit)}
-                {seat.allIn ? <em>ALL-IN</em> : null}
-              </span>
-            ) : (
-              <span key={`b-${seat.seat}`} className="bet" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-                Check
-              </span>
-            );
-          })}
-      </div>
-
-      {!yourTurn && heroSeat != null ? (
-        <div className="corner-tools">
-          <button className="rebuy" aria-label="Buy in" onClick={() => void run(() => rebuy({ data: { ...session(), code } }))}>
-            <ChipLogo size={46} />
-            <span className="rebuy-plus" aria-hidden="true">+</span>
-          </button>
-          <button
-            className="sit"
-            onClick={() =>
-              void run(() =>
-                setSittingOut({ data: { ...session(), code, out: !view.you.sittingOut } }),
-              )
-            }
-          >
-            {view.you.sittingOut ? "Sit in" : "Sit out"}
-          </button>
-        </div>
-      ) : null}
-
-      <div className="dock">
-        {error ? <p className="flash">{error}</p> : null}
-        {heroSeat == null ? (
-          <button
-            className="pill solid sit-cta"
-            onClick={() => {
-              const open = view.seats.find((seat) => seat.empty);
-              if (!open) return;
-              const name = savedName();
-              if (name) void sit(open.seat, name);
-              else {
-                setNameError("");
-                setAskSeat(open.seat);
-              }
-            }}
-          >
-            Sit down
-          </button>
-        ) : null}
-        <div className="dock-main">
-          <div className="dock-left">
-            {yourTurn && legal?.fold ? (
-              <button className="pill" onClick={() => actNow("fold")}>
-                Fold
-              </button>
-            ) : null}
-            {yourTurn && legal?.check ? (
-              <button className="pill" onClick={() => actNow("check")}>
-                Check
-              </button>
-            ) : null}
-            {yourTurn && legal && legal.call > 0 ? (
-              <button className="pill" onClick={() => actNow("call")}>
-                {legal.call >= view.you.stack ? "All-in" : `Call ${fmt(legal.call)}`}
-              </button>
-            ) : null}
-          </div>
-          {heroSeat != null ? (
-            <div className="hero-id">
-              <span className="avatar hot">
-                YOU
-                {hero?.isDealer ? <i className="mini-d">D</i> : null}
-              </span>
-              <span className="seat-stack">{fmt(view.you.stack)}</span>
-              <span className="seat-name">
-                You
-                {view.seats.find((s) => s.isHero)?.isDealer
-                  ? " · DEALER"
-                  : view.seats.find((s) => s.isHero)?.isSB
-                    ? " · SB"
-                    : view.seats.find((s) => s.isHero)?.isBB
-                      ? " · BB"
-                      : ""}
-              </span>
+              You{heroRole(hero) ? ` · ${heroRole(hero)}` : ""} <b>{fmt(view.you.stack)}</b>
             </div>
           ) : null}
-          <div className="hero-cards">
-            {heroHole(view)?.map((card) => (
-              <PlayingCard key={card} card={card} />
-            ))}
+          {hero?.isDealer ? (
+            <span className="puck" style={{ left: 168, top: 584, background: cloth.puck, color: cloth.puckInk }}>
+              D
+            </span>
+          ) : null}
+          <div className={yourTurn ? "turn-read" : "turn-read wide"} style={{ color: cloth.turn }}>
+            {yourTurn ? "Your turn" : waitLine(view)}
           </div>
+
           {yourTurn && legal?.minTo != null ? (
-            <div className="presets">
-              <Preset label="1/2" onClick={() => setSized(view, legal.minTo!, legal.maxTo, 0.5, setRaiseTo)} />
-              <Preset label="3/4" onClick={() => setSized(view, legal.minTo!, legal.maxTo, 0.75, setRaiseTo)} />
-              <Preset label="Pot" onClick={() => setSized(view, legal.minTo!, legal.maxTo, 1, setRaiseTo)} />
-              <Preset label="All-in" onClick={() => setRaiseTo(legal.maxTo)} />
-            </div>
-          ) : null}
-        </div>
-        {yourTurn && legal?.minTo != null ? (
-          <div className="dock-raise">
-            <div
-              className="slider-wrap"
-              style={{ ["--p" as string]: `${((raiseTo - legal.minTo) / Math.max(1, legal.maxTo - legal.minTo)) * 100}%` }}
-            >
-              <strong>{fmt(raiseTo)}</strong>
+            <>
+              <button className="size-btn" style={{ left: 16 }} onClick={() => chooseSize(0.5)}>
+                ½ pot
+              </button>
+              <button className="size-btn" style={{ left: 107 }} onClick={() => chooseSize(0.75)}>
+                ¾ pot
+              </button>
+              <button className="size-btn" style={{ left: 198 }} onClick={() => chooseSize(1)}>
+                Pot
+              </button>
+              <button className="size-btn" style={{ left: 289 }} onClick={() => chooseSize(null)}>
+                All-in
+              </button>
               <input
+                className="bet-range"
                 type="range"
                 min={legal.minTo}
                 max={legal.maxTo}
-                value={Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo))}
-                onChange={(event) => setRaiseTo(Number(event.target.value))}
-                aria-label="Raise size"
+                value={Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo))}
+                aria-label="Bet size"
+                style={{ accentColor: cloth.accent }}
+                onChange={(event) => {
+                  setSized(true);
+                  setRaiseTo(Number(event.target.value));
+                }}
               />
-            </div>
+              <div className="bet-amt" style={{ color: cloth.turn }}>
+                {fmt(Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo)))}
+              </div>
+            </>
+          ) : null}
+
+          {heroSeat == null ? (
             <button
-              className="pill solid"
-              onClick={() =>
-                actNow("raiseTo", Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo)))
-              }
+              className="act cream sit-wide"
+              onClick={() => {
+                const open = view.seats.find((seat) => seat.empty);
+                if (!open) return;
+                const known = savedName();
+                if (known) void sit(open.seat, known);
+                else {
+                  setNameError("");
+                  setAskSeat(open.seat);
+                }
+              }}
             >
-              {view.hand && view.hand.board.length === 0 && legal.call > 0 ? "Raise" : legal.call > 0 ? "Raise" : "Bet"}
+              Sit down
             </button>
-          </div>
-        ) : null}
+          ) : yourTurn && legal ? (
+            <>
+              {legal.check ? (
+                <button className="act ghost" onClick={() => actNow("check")}>
+                  Check
+                </button>
+              ) : (
+                <button className="act ghost" onClick={() => actNow("fold")}>
+                  Fold
+                </button>
+              )}
+              <button
+                className="act cream"
+                onClick={() => {
+                  if (raising && legal.minTo != null) {
+                    actNow("raiseTo", Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo)));
+                    return;
+                  }
+                  if (legal.call > 0) actNow("call");
+                  else if (legal.check) actNow("check");
+                }}
+              >
+                {legal.call === 0 && !raising ? "Check" : primaryLabel}
+              </button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       {askSeat != null ? (
@@ -571,8 +580,8 @@ export function TableScreen({ code }: { code: string }) {
           onClose={() => {
             if (!naming) setAskSeat(null);
           }}
-          onSubmit={(name) => {
-            if (askSeat != null) void sit(askSeat, name);
+          onSubmit={(value) => {
+            if (askSeat != null) void sit(askSeat, value);
           }}
         />
       ) : null}
@@ -581,116 +590,34 @@ export function TableScreen({ code }: { code: string }) {
   );
 }
 
-function Preset({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button className="preset" onClick={onClick}>
-      {label}
-    </button>
-  );
-}
-
-function setSized(
-  view: TableView,
-  minTo: number,
-  maxTo: number,
-  fraction: number,
-  setRaiseTo: (n: number) => void,
-) {
-  const pot = view.hand?.pot ?? minTo;
-  setRaiseTo(Math.min(maxTo, Math.max(minTo, Math.round(pot * fraction))));
-}
-
-function heroHole(view: TableView): [string, string] | null {
-  const seat = view.seats.find((s) => s.isHero && s.hole);
-  return seat?.hole ?? null;
-}
-
-function statusLine(view: TableView, seconds: number): { text: string; gold: boolean } | null {
-  const hand = view.hand;
-  if (!hand) {
-    const ready = view.seats.filter((s) => !s.empty && !s.sittingOut).length;
-    return { text: ready < 2 ? "Waiting for players" : "Waiting for the next hand", gold: false };
-  }
-  if (hand.yourTurn) {
-    const name = hand.handName ? ` · ${hand.handName}` : "";
-    return { text: `Your turn · ${seconds} s${name}`, gold: true };
-  }
-  if (hand.message && !hand.actorName) return { text: hand.message, gold: true };
-  if (hand.actorName) {
-    const who = hand.actorName === "you" ? "you" : hand.actorName;
-    return { text: `Waiting for ${who}`, gold: false };
-  }
-  if (hand.message) return { text: hand.message, gold: true };
-  return null;
-}
-
-function PlayerSeat({
-  seat,
-  x,
-  y,
-}: {
-  seat: SeatView;
-  x: number;
-  y: number;
-}) {
-  const hot = seat.isToAct || seat.isDealer;
-  const role = [seat.computer ? "CPU" : "", seat.isDealer ? "DEALER" : seat.isSB ? "SB" : seat.isBB ? "BB" : "", seat.sittingOut ? "OUT" : ""]
-    .filter(Boolean)
-    .join(" · ");
-  return (
-    <div className={seat.folded ? "seat dim" : "seat"} style={{ left: `${x}%`, top: `${y}%` }}>
-      <span className={hot ? "avatar hot" : "avatar"}>{initials(seat.nickname)}</span>
-      <span className="seat-stack">{fmt(seat.stack)}</span>
-      <span className="seat-name">{seat.nickname}</span>
-      {role ? <span className="seat-role">{role}</span> : null}
-      {seat.hole && !seat.isHero ? (
-        <span className="mini-cards">
-          <PlayingCard mini card={seat.hole[0]} />
-          <PlayingCard mini card={seat.hole[1]} />
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase();
-  return (parts[0] ?? "?").slice(0, 2).toUpperCase();
+  const first = parts[0] ?? "?";
+  return first.slice(0, 1).toUpperCase();
 }
 
-function HouseDealer() {
-  return (
-    <div className="house-dealer">
-      <svg viewBox="0 0 160 188" role="img" aria-label="Dealer">
-        <defs>
-          <radialGradient id="feltGlow" cx="50%" cy="100%" r="70%">
-            <stop offset="0%" stopColor="#1f6b45" />
-            <stop offset="70%" stopColor="#06140d" />
-          </radialGradient>
-          <linearGradient id="jacket" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2a2a2a" />
-            <stop offset="100%" stopColor="#0a0a0a" />
-          </linearGradient>
-        </defs>
-        <circle cx="80" cy="78" r="74" fill="url(#feltGlow)" stroke="#c6a15b" strokeWidth="2" />
-        <path d="M18 150c12-28 28-40 62-40s50 12 62 40v28H18z" fill="url(#jacket)" />
-        <path d="M62 118l18 22 18-22v46H62z" fill="#f4f1ea" />
-        <path d="M68 146h24l-6 10h-12z" fill="#c6a15b" />
-        <circle cx="80" cy="151" r="3" fill="#1a1a1a" />
-        <path d="M46 96c2 18 8 28 34 28s32-10 34-28c-8 8-18 12-34 12s-26-4-34-12z" fill="#d7b49a" />
-        <ellipse cx="80" cy="74" rx="28" ry="32" fill="#e4c2a4" />
-        <path d="M50 70c2-28 16-42 30-42s28 12 32 40c-6-10-16-16-32-16s-26 6-30 18z" fill="#1a120e" />
-        <path d="M58 48c8-16 36-16 46 2-10-8-18-8-24-4-4-6-12-8-22 2z" fill="#1a120e" />
-        <ellipse cx="70" cy="74" rx="3.2" ry="3.6" fill="#1c140f" />
-        <ellipse cx="92" cy="74" rx="3.2" ry="3.6" fill="#1c140f" />
-        <path d="M66 70h8M88 70h8" stroke="#3a2a22" strokeWidth="1.4" strokeLinecap="round" />
-        <path d="M74 90c4 4 10 4 14 0" stroke="#a56b58" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-        <path d="M80 80v8" stroke="#c4967c" strokeWidth="1.2" strokeLinecap="round" />
-        <circle cx="108" cy="118" r="5" fill="#c6a15b" />
-        <circle cx="108" cy="118" r="2" fill="#f3e6c4" />
-      </svg>
-      <span>DEALER</span>
-    </div>
-  );
+function seatLine(seat: SeatView): string {
+  if (seat.computer) return `${seat.nickname} · CPU`;
+  if (seat.sittingOut) return `${seat.nickname} · Out`;
+  if (seat.isSB) return `${seat.nickname} · SB`;
+  if (seat.isBB) return `${seat.nickname} · BB`;
+  return seat.nickname;
+}
+
+function heroRole(seat: SeatView): string {
+  if (seat.isSB) return "SB";
+  if (seat.isBB) return "BB";
+  if (seat.sittingOut) return "Out";
+  return "";
+}
+
+function waitLine(view: TableView): string {
+  const hand = view.hand;
+  if (!hand) {
+    const ready = view.seats.filter((seat) => !seat.empty && !seat.sittingOut).length;
+    return ready < 2 ? "Waiting for players" : "Next hand";
+  }
+  if (hand.message && !hand.actorName) return hand.message;
+  if (hand.actorName) return hand.actorName === "you" ? "Your turn" : `Waiting for ${hand.actorName}`;
+  return hand.message || "";
 }
