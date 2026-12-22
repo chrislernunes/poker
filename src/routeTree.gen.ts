@@ -10,13 +10,24 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CreateGroupRouteImport } from './routes/create-group'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as LobbyRouteImport } from './routes/lobby'
+import { Route as PeopleRouteImport } from './routes/people'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ChatIdRouteImport } from './routes/chat.$id'
+import { Route as GroupIdRouteImport } from './routes/group.$id'
+import { Route as PlayerIdRouteImport } from './routes/player.$id'
 import { Route as TableCodeRouteImport } from './routes/table.$code'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreateGroupRoute = CreateGroupRouteImport.update({
+  id: '/create-group',
+  path: '/create-group',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryRoute = HistoryRouteImport.update({
@@ -29,6 +40,31 @@ const LobbyRoute = LobbyRouteImport.update({
   path: '/lobby',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PeopleRoute = PeopleRouteImport.update({
+  id: '/people',
+  path: '/people',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatIdRoute = ChatIdRouteImport.update({
+  id: '/chat/$id',
+  path: '/chat/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GroupIdRoute = GroupIdRouteImport.update({
+  id: '/group/$id',
+  path: '/group/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlayerIdRoute = PlayerIdRouteImport.update({
+  id: '/player/$id',
+  path: '/player/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TableCodeRoute = TableCodeRouteImport.update({
   id: '/table/$code',
   path: '/table/$code',
@@ -37,35 +73,90 @@ const TableCodeRoute = TableCodeRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/create-group': typeof CreateGroupRoute
   '/history': typeof HistoryRoute
   '/lobby': typeof LobbyRoute
+  '/people': typeof PeopleRoute
+  '/profile': typeof ProfileRoute
+  '/chat/$id': typeof ChatIdRoute
+  '/group/$id': typeof GroupIdRoute
+  '/player/$id': typeof PlayerIdRoute
   '/table/$code': typeof TableCodeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/create-group': typeof CreateGroupRoute
   '/history': typeof HistoryRoute
   '/lobby': typeof LobbyRoute
+  '/people': typeof PeopleRoute
+  '/profile': typeof ProfileRoute
+  '/chat/$id': typeof ChatIdRoute
+  '/group/$id': typeof GroupIdRoute
+  '/player/$id': typeof PlayerIdRoute
   '/table/$code': typeof TableCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/create-group': typeof CreateGroupRoute
   '/history': typeof HistoryRoute
   '/lobby': typeof LobbyRoute
+  '/people': typeof PeopleRoute
+  '/profile': typeof ProfileRoute
+  '/chat/$id': typeof ChatIdRoute
+  '/group/$id': typeof GroupIdRoute
+  '/player/$id': typeof PlayerIdRoute
   '/table/$code': typeof TableCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/history' | '/lobby' | '/table/$code'
+  fullPaths:
+    | '/'
+    | '/create-group'
+    | '/history'
+    | '/lobby'
+    | '/people'
+    | '/profile'
+    | '/chat/$id'
+    | '/group/$id'
+    | '/player/$id'
+    | '/table/$code'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/history' | '/lobby' | '/table/$code'
-  id: '__root__' | '/' | '/history' | '/lobby' | '/table/$code'
+  to:
+    | '/'
+    | '/create-group'
+    | '/history'
+    | '/lobby'
+    | '/people'
+    | '/profile'
+    | '/chat/$id'
+    | '/group/$id'
+    | '/player/$id'
+    | '/table/$code'
+  id:
+    | '__root__'
+    | '/'
+    | '/create-group'
+    | '/history'
+    | '/lobby'
+    | '/people'
+    | '/profile'
+    | '/chat/$id'
+    | '/group/$id'
+    | '/player/$id'
+    | '/table/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CreateGroupRoute: typeof CreateGroupRoute
   HistoryRoute: typeof HistoryRoute
   LobbyRoute: typeof LobbyRoute
+  PeopleRoute: typeof PeopleRoute
+  ProfileRoute: typeof ProfileRoute
+  ChatIdRoute: typeof ChatIdRoute
+  GroupIdRoute: typeof GroupIdRoute
+  PlayerIdRoute: typeof PlayerIdRoute
   TableCodeRoute: typeof TableCodeRoute
 }
 
@@ -76,6 +167,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/create-group': {
+      id: '/create-group'
+      path: '/create-group'
+      fullPath: '/create-group'
+      preLoaderRoute: typeof CreateGroupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history': {
@@ -92,6 +190,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LobbyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/people': {
+      id: '/people'
+      path: '/people'
+      fullPath: '/people'
+      preLoaderRoute: typeof PeopleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat/$id': {
+      id: '/chat/$id'
+      path: '/chat/$id'
+      fullPath: '/chat/$id'
+      preLoaderRoute: typeof ChatIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/group/$id': {
+      id: '/group/$id'
+      path: '/group/$id'
+      fullPath: '/group/$id'
+      preLoaderRoute: typeof GroupIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/player/$id': {
+      id: '/player/$id'
+      path: '/player/$id'
+      fullPath: '/player/$id'
+      preLoaderRoute: typeof PlayerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/table/$code': {
       id: '/table/$code'
       path: '/table/$code'
@@ -104,8 +237,14 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CreateGroupRoute: CreateGroupRoute,
   HistoryRoute: HistoryRoute,
   LobbyRoute: LobbyRoute,
+  PeopleRoute: PeopleRoute,
+  ProfileRoute: ProfileRoute,
+  ChatIdRoute: ChatIdRoute,
+  GroupIdRoute: GroupIdRoute,
+  PlayerIdRoute: PlayerIdRoute,
   TableCodeRoute: TableCodeRoute,
 }
 export const routeTree = rootRouteImport

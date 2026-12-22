@@ -98,7 +98,7 @@ export function PlayingCard({
   );
 }
 
-export function BottomNav({ active }: { active: "lobby" | "profile" }) {
+export function BottomNav({ active }: { active: "lobby" | "people" | "profile" }) {
   return (
     <nav className="nav" aria-label="Primary">
       <Link to="/lobby" className={active === "lobby" ? "on" : ""}>
@@ -108,7 +108,16 @@ export function BottomNav({ active }: { active: "lobby" | "profile" }) {
         </svg>
         Lobby
       </Link>
-      <Link to="/history" className={active === "profile" ? "on" : ""}>
+      <Link to="/people" className={active === "people" ? "on" : ""}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <circle cx="9" cy="8" r="3" />
+          <circle cx="16" cy="9" r="2.4" />
+          <path d="M3 20c1-4 4-6 6-6s5 2 6 6" />
+          <path d="M15 14c2 0 4 1.2 5 4" />
+        </svg>
+        People
+      </Link>
+      <Link to="/profile" className={active === "profile" ? "on" : ""}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <circle cx="12" cy="8" r="4" />
           <path d="M4 21c1-9 15-9 16 0" />

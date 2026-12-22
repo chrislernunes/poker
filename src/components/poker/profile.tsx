@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { fetchHistory, fetchLobby, type HistoryView } from "@/lib/poker/api";
 import { CLOTH_THEMES } from "@/lib/poker/cloth";
 import {
@@ -25,6 +26,7 @@ import { BottomNav, PlayingCard, useLook } from "./ui";
 const EMPTY: HistoryView = { net: 0, hands: 0, winRate: null, biggest: 0, series: [], rows: [] };
 
 export function ProfileScreen() {
+  const navigate = useNavigate();
   const look = useLook();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -179,7 +181,7 @@ export function ProfileScreen() {
             </Seg>
           </div>
         </section>
-        <button type="button" className="glass history-row" onClick={() => setHistory(true)}>
+        <button type="button" className="glass history-row" onClick={() => void navigate({ to: "/history" })}>
           <span>History</span>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
             <path d="M9 5l7 7-7 7" />
@@ -215,7 +217,7 @@ export function ProfileScreen() {
           </div>
         </div>
       ) : null}
-      {history ? <HistorySheet view={log} error={logError} onClose={() => setHistory(false)} /> : null}
+      
     </main>
   );
 }
