@@ -111,7 +111,7 @@ export function tidyName(name: string): string | null {
 }
 
 export type Cloth = ClothId;
-export type FontStyle = "classic" | "modern" | "editorial";
+export type FontStyle = "classic" | "modern" | "royal";
 export type Appearance = "dark" | "light";
 export type AvatarId =
   | "arjun"
@@ -168,7 +168,9 @@ export function saveCloth(cloth: Cloth) {
 
 export function savedFont(): FontStyle {
   const value = readStore(FONT);
-  return value === "modern" || value === "editorial" ? value : "classic";
+  if (value === "modern") return "modern";
+  if (value === "royal" || value === "editorial") return "royal";
+  return "classic";
 }
 
 export function saveFont(font: FontStyle) {

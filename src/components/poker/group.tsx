@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { friendById, friendName, groupById, sendMessage, setOpenInvite, thread, type ChatMessage, type Group } from "@/lib/poker/social";
+import { savedAvatar } from "@/lib/poker/format";
 import { Portrait } from "./avatars";
+import { ChatLine, Composer } from "./chat";
 
 export function GroupScreen({ id }: { id: string }) {
   const navigate = useNavigate();
@@ -9,6 +11,8 @@ export function GroupScreen({ id }: { id: string }) {
   const [view, setView] = useState<"chat" | "details" | "games" | "online">("chat");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
+  const [pinned, setPinned] = useState(true);
+  const you = savedAvatar();
 
   const refresh = () => {
     setGroup(groupById(id));
@@ -109,29 +113,29 @@ export function GroupScreen({ id }: { id: string }) {
 
   return (
     <main className="phone replica social chat">
-      <header className="social-head chat-head">
+      <header className="chat-bar">
         <button type="button" className="round-btn" aria-label="Back" onClick={() => void navigate({ to: "/people" })}>
           <Back />
         </button>
-        <button type="button" className="chat-who" onClick={() => setView("details")}>
-          <span className="group-mark" style={{ background: group.color }}>
-            {group.name.slice(0, 1)}
+        <button type="button" className="who-pill" onClick={() => setView("details")}>
+          <span className="group-mark flame" style={{ background: group.color }}>
+            <Flame />
           </span>
           <span>
             <b>{group.name}</b>
             <i>{group.members.length + 1} members</i>
           </span>
         </button>
-        <div>
-          <button type="button" className="round-btn" aria-label="Favourite">
-            ★
+        <div className="action-pill">
+          <button type="button" aria-label="Favourite">
+            <Star />
           </button>
-          <button type="button" className="round-btn" aria-label="More" onClick={() => setView("details")}>
+          <button type="button" aria-label="More" onClick={() => setView("details")}>
             <More />
           </button>
         </div>
       </header>
-      <div className="seg-line">
+      <div className="tabs-line">
         <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}>
           CHAT
         </button>
@@ -177,63 +181,86 @@ export function GroupScreen({ id }: { id: string }) {
       ) : null}
       {view === "chat" ? (
         <>
-          <div className="pin">
-            <span>📌</span>
-            <span>{group.about}</span>
-            <button type="button" aria-label="Unpin">
-              ×
-            </button>
-          </div>
+          {pinned ? (
+            <div className="pin">
+              <Pin />
+              <span>{group.about}</span>
+              <button type="button" aria-label="Unpin" onClick={() => setPinned(false)}>
+                <PinOff />
+              </button>
+            </div>
+          ) : null}
           <div className="thread">
-            {messages.map((message) =>
-              message.kind === "system" ? (
-                <p key={message.id} className="system-line">
-                  <time>{dayLabel(message.at)}</time>
-                  <span>{message.text}</span>
-                </p>
-              ) : (
-                <article key={message.id} className={message.from === "you" ? "bubble mine" : "bubble"}>
-                  <span className="initial">{message.from === "you" ? "Y" : friendName(message.from).slice(0, 1)}</span>
-                  <div>
-                    <b>{message.from === "you" ? "You" : friendName(message.from)}</b>
-                    <p>{message.text}</p>
-                    <time>{timeLabel(message.at)}</time>
+            {messages.map((message, index) => {
+              const previous = messages[index - 1];
+              const showDay = !previous || dayKey(previous.at) !== dayKey(message.at);
+              if (message.kind === "system") {
+                return (
+                  <div key={message.id} className="sys-block">
+                    {showDay ? <span className="day-label">{dayLabel(message.at)}</span> : null}
+                    <InviteNote text={message.text} />
                   </div>
-                </article>
-              ),
-            )}
+                );
+              }
+              const known = friendById(message.from);
+              return (
+                <div key={message.id} className="sys-block">
+                  {showDay ? <span className="day-label">{dayLabel(message.at)}</span> : null}
+                  <ChatLine
+                    mine={message.from === "you"}
+                    name={message.from === "you" ? "You" : (known?.name ?? message.from)}
+                    text={message.text}
+                    at={message.at}
+                    avatar={message.from === "you" ? you : known?.avatar}
+                    tint={tintFor(message.from)}
+                  />
+                </div>
+              );
+            })}
           </div>
-          <form
-            className="composer"
-            onSubmit={(event) => {
-              event.preventDefault();
+          <Composer
+            placeholder="Say hello…"
+            value={text}
+            onChange={setText}
+            onGame={() => setView("games")}
+            onSticker={() => setText((value) => `${value} 😛`)}
+            onSend={() => {
               sendMessage(`group:${group.id}`, "you", text);
               setText("");
             }}
-          >
-            <button type="button" aria-label="Start a game" onClick={() => setView("games")}>
-              ♠
-            </button>
-            <input aria-label="Message" placeholder="Say hello…" value={text} onChange={(event) => setText(event.target.value)} />
-            <button type="button" aria-label="Stickers" onClick={() => setText((value) => `${value} 😛`)}>
-              ☺
-            </button>
-            <button type="submit" aria-label="Send">
-              ➤
-            </button>
-          </form>
+          />
         </>
       ) : null}
     </main>
   );
 }
 
+function dayKey(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toDateString();
+}
+
 function dayLabel(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" });
 }
-function timeLabel(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+function InviteNote({ text }: { text: string }) {
+  const match = text.match(/^(.*) invited (.*)$/);
+  if (!match) return <p className="invite-note">{text}</p>;
+  return (
+    <p className="invite-note">
+      <b>{match[1]}</b> invited <b>{match[2]}</b>
+    </p>
+  );
 }
+
+function tintFor(id: string): string {
+  const colors = ["#b84a0c", "#6e1424", "#14306b", "#0c4a35", "#43206b", "#0d4a50"];
+  let n = 0;
+  for (const char of id) n += char.charCodeAt(0);
+  return colors[n % colors.length]!;
+}
+
 function Back() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f4efe2" strokeWidth="1.6" aria-hidden="true">
@@ -243,10 +270,38 @@ function Back() {
 }
 function More() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <circle cx="6" cy="12" r="1.4" />
-      <circle cx="12" cy="12" r="1.4" />
-      <circle cx="18" cy="12" r="1.4" />
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" fill="#f4efe2" />
+      <circle cx="12" cy="12" r="1.8" fill="#f4efe2" />
+      <circle cx="19" cy="12" r="1.8" fill="#f4efe2" />
+    </svg>
+  );
+}
+function Flame() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f4efe2" strokeWidth="1.6" aria-hidden="true">
+      <path d="M12 3C9 7 4 9 4 13.5c0 4 5 4.5 7 2L9.5 21h5L13 15.5c2 2.5 7 2 7-2C20 9 15 7 12 3z" />
+    </svg>
+  );
+}
+function Star() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f4efe2" strokeWidth="1.6" aria-hidden="true">
+      <path d="M12 3.2l2.4 5.4 5.9.6-4.4 3.9 1.3 5.8L12 16.2 6.8 18.9l1.3-5.8L3.7 9.2l5.9-.6z" />
+    </svg>
+  );
+}
+function Pin() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cfcbc2" strokeWidth="1.6" aria-hidden="true">
+      <path d="M9 4h6l-1 7 3 3H7l3-3zM12 14v6" />
+    </svg>
+  );
+}
+function PinOff() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cfcbc2" strokeWidth="1.6" aria-hidden="true">
+      <path d="M4 4l16 16M9 4h6M10 10l-3 3h10" />
     </svg>
   );
 }

@@ -98,22 +98,53 @@ export function PlayingCard({
   );
 }
 
+export function FeltBanner({ height = 64 }: { height?: number }) {
+  const shades = ["#2d2d2f", "#262628", "#353537", "#1f1f21", "#3d3d40"];
+  const polys: { key: string; points: string; fill: string }[] = [];
+  const w = 44;
+  const h = 36;
+  for (let row = 0; row < 5; row++) {
+    for (let col = -1; col < 11; col++) {
+      const x = col * w;
+      const y = row * h;
+      const a = shades[(col + row * 2 + 8) % shades.length]!;
+      const b = shades[(col + row * 3 + 5) % shades.length]!;
+      polys.push({
+        key: `${row}-${col}-d`,
+        points: `${x},${y} ${x + w},${y} ${x + w / 2},${y + h}`,
+        fill: a,
+      });
+      polys.push({
+        key: `${row}-${col}-u`,
+        points: `${x + w / 2},${y + h} ${x + w},${y} ${x + w * 1.5},${y + h}`,
+        fill: b,
+      });
+    }
+  }
+  return (
+    <svg className="felt-banner" width="100%" height={height} viewBox="0 0 350 144" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      {polys.map((poly) => (
+        <polygon key={poly.key} points={poly.points} fill={poly.fill} />
+      ))}
+    </svg>
+  );
+}
+
 export function BottomNav({ active }: { active: "lobby" | "people" | "profile" }) {
   return (
     <nav className="nav" aria-label="Primary">
       <Link to="/lobby" className={active === "lobby" ? "on" : ""}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-          <rect x="3" y="6" width="18" height="12" rx="6" />
-          <path d="M9 12h6" />
+          <path d="M8.5 15.5A6.5 6.5 0 1 1 15.5 8.5M9 2.5v3M2.5 9h3" />
+          <circle cx="15" cy="15" r="6.5" />
+          <circle cx="15" cy="15" r="2.5" />
+          <path d="M15 8.5V11M15 19v2.5M8.5 15H11M19 15h2.5" />
         </svg>
         Lobby
       </Link>
       <Link to="/people" className={active === "people" ? "on" : ""}>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-          <circle cx="9" cy="8" r="3" />
-          <circle cx="16" cy="9" r="2.4" />
-          <path d="M3 20c1-4 4-6 6-6s5 2 6 6" />
-          <path d="M15 14c2 0 4 1.2 5 4" />
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <path d="M4 5h16v11H10l-5 4v-4H4z" />
         </svg>
         People
       </Link>

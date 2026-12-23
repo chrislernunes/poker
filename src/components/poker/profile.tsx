@@ -1,11 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { fetchHistory, fetchLobby, type HistoryView } from "@/lib/poker/api";
-import { CLOTH_THEMES } from "@/lib/poker/cloth";
+import { fetchLobby } from "@/lib/poker/api";
+import { CLOTH_THEMES, CLOTHS } from "@/lib/poker/cloth";
 import {
   AVATAR_IDS,
-  fmt,
-  fmtSigned,
   savedName,
   saveAppearance,
   saveAvatar,
@@ -14,72 +12,46 @@ import {
   saveName,
   session,
   tidyName,
-  whenLabel,
-  type Appearance,
   type AvatarId,
   type Cloth,
-  type FontStyle,
 } from "@/lib/poker/format";
 import { Portrait, avatarLabel } from "./avatars";
-import { BottomNav, PlayingCard, useLook } from "./ui";
+import { BottomNav, FeltBanner, HandRankings, useLook } from "./ui";
 
-const EMPTY: HistoryView = { net: 0, hands: 0, winRate: null, biggest: 0, series: [], rows: [] };
+const SHOWN_CLOTHS = CLOTHS.slice(0, 5);
 
 export function ProfileScreen() {
   const navigate = useNavigate();
   const look = useLook();
+  const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [allAvatars, setAllAvatars] = useState(false);
-  const [history, setHistory] = useState(false);
-  const [log, setLog] = useState<HistoryView>(EMPTY);
-  const [logError, setLogError] = useState("");
+  const [allCloths, setAllCloths] = useState(false);
+  const [hands, setHands] = useState(false);
 
   useEffect(() => {
     setName(savedName());
   }, []);
 
-  useEffect(() => {
-    if (!history) return;
-    let stop = false;
-    const load = () => {
-      fetchHistory({ data: session() })
-        .then((next) => {
-          if (stop) return;
-          setLog(next);
-          setLogError("");
-        })
-        .catch((err: unknown) => {
-          if (!stop) setLogError(err instanceof Error ? err.message : "History unavailable");
-        });
-    };
-    load();
-    const id = window.setInterval(load, 4000);
-    return () => {
-      stop = true;
-      window.clearInterval(id);
-    };
-  }, [history]);
-
-  const save = async () => {
-    const clean = tidyName(name);
+  const save = async (raw = name) => {
+    const clean = tidyName(raw);
     if (!clean) {
       setError("Use 2–14 letters");
-      setSaved(false);
+      setName(savedName());
       return;
     }
     setBusy(true);
     setError("");
     saveName(clean);
+    setName(clean);
     try {
       const next = await fetchLobby({ data: { ...session(), nickname: clean } });
       if (next.nickname) {
         saveName(next.nickname);
         setName(next.nickname);
       }
-      setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save");
     } finally {
@@ -87,37 +59,56 @@ export function ProfileScreen() {
     }
   };
 
-  const row = visibleAvatars(look.avatar);
+  const avatars = visible(AVATAR_IDS, look.avatar, 5);
+  const cloths = visible(SHOWN_CLOTHS, look.cloth, 5);
 
   return (
-    <main className="phone replica" data-font={look.font} data-appearance={look.appearance}>
-      <header className="profile-head">
-        <h1>Profile</h1>
-        <button type="button" className="save-link" onClick={() => void save()} disabled={busy}>
-          {busy ? "…" : saved ? "Saved" : "Save"}
-        </button>
-      </header>
-      <div className="replica-body">
-        <div className="who">
-          <Portrait id={look.avatar} size={64} />
-          <label className="name-field">
-            <span>Username</span>
-            <input
-              value={name}
-              maxLength={14}
-              autoComplete="nickname"
-              onChange={(event) => {
-                setName(event.target.value);
-                setSaved(false);
-              }}
-            />
-          </label>
+    <main className="phone replica profile-screen" data-font={look.font} data-appearance={look.appearance}>
+      <div className="id-card">
+        <FeltBanner height={64} />
+        <span className="id-face">
+          <button type="button" className="cam-plus" aria-label="Change profile picture" onClick={() => setAllAvatars(true)}>
+            <span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="3.5" aria-hidden="true">
+                <path d="M12 4v16M4 12h16" />
+              </svg>
+            </span>
+          </button>
+          <Portrait id={look.avatar} size={72} />
+        </span>
+        <div className="id-name">
+          <input
+            ref={nameRef}
+            aria-label="Username"
+            value={name}
+            maxLength={14}
+            autoComplete="nickname"
+            disabled={busy}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError("");
+            }}
+            onBlur={() => void save()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              }
+            }}
+          />
+          <button type="button" className="pencil" aria-label="Edit username" onClick={() => nameRef.current?.focus()}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4efe2" strokeWidth="1.7" aria-hidden="true">
+              <path d="M4 20h4l10-10-4-4L4 16z" />
+              <path d="M13 7l4 4" />
+            </svg>
+          </button>
         </div>
-        {error ? <p className="flash">{error}</p> : null}
+      </div>
+      {error ? <p className="flash">{error}</p> : null}
+      <div className="replica-body">
         <section className="field">
           <span className="field-label">Avatar</span>
           <div className="glass avatar-row">
-            {row.map((id) => (
+            {avatars.map((id) => (
               <button
                 key={id}
                 type="button"
@@ -136,7 +127,7 @@ export function ProfileScreen() {
         <section className="field">
           <span className="field-label">Table colour</span>
           <div className="glass swatch-row" role="group" aria-label="Table colour">
-            {(Object.keys(CLOTH_THEMES) as Cloth[]).map((id) => (
+            {cloths.map((id) => (
               <button
                 key={id}
                 type="button"
@@ -146,27 +137,22 @@ export function ProfileScreen() {
                 onClick={() => saveCloth(id)}
               />
             ))}
+            <button type="button" className="more-avatars" aria-label="See all 8 table colours" onClick={() => setAllCloths(true)}>
+              +3
+            </button>
           </div>
         </section>
         <section className="field">
           <span className="field-label">Font style</span>
           <div className="glass seg" role="group" aria-label="Font style">
-            <Seg
-              pressed={look.font === "classic"}
-              family="'Cormorant Garamond', serif"
-              onClick={() => saveFont("classic")}
-            >
+            <Seg pressed={look.font === "classic"} family="'Cormorant Garamond', serif" onClick={() => saveFont("classic")}>
               Classic
             </Seg>
             <Seg pressed={look.font === "modern"} family="Inter, sans-serif" onClick={() => saveFont("modern")}>
               Modern
             </Seg>
-            <Seg
-              pressed={look.font === "editorial"}
-              family="'Playfair Display', serif"
-              onClick={() => saveFont("editorial")}
-            >
-              Editorial
+            <Seg pressed={look.font === "royal"} family="'Cinzel', serif" onClick={() => saveFont("royal")}>
+              Royal
             </Seg>
           </div>
         </section>
@@ -181,11 +167,24 @@ export function ProfileScreen() {
             </Seg>
           </div>
         </section>
-        <button type="button" className="glass history-row" onClick={() => void navigate({ to: "/history" })}>
-          <span>History</span>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-            <path d="M9 5l7 7-7 7" />
-          </svg>
+        <button type="button" className="glass link-row" onClick={() => setHands(true)}>
+          <span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f4efe2" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 6.5l8-2 3.5 14-8 2zM12 4l9 2.5-3.5 13.5-2.7-.7" />
+            </svg>
+            Poker Hands
+          </span>
+          <Caret />
+        </button>
+        <button type="button" className="glass link-row" onClick={() => void navigate({ to: "/history" })}>
+          <span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f4efe2" strokeWidth="1.6" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <path d="M12 8v5l3 2" />
+            </svg>
+            History
+          </span>
+          <Caret />
         </button>
       </div>
       <BottomNav active="profile" />
@@ -217,15 +216,43 @@ export function ProfileScreen() {
           </div>
         </div>
       ) : null}
-      
+      {allCloths ? (
+        <div className="sheet" role="dialog" aria-modal="true" aria-label="Table colour" onClick={() => setAllCloths(false)}>
+          <div className="sheet-card" onClick={(event) => event.stopPropagation()}>
+            <header>
+              <h2>Table colour</h2>
+              <button type="button" onClick={() => setAllCloths(false)} aria-label="Close">
+                ×
+              </button>
+            </header>
+            <div className="cloth-grid">
+              {CLOTHS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={look.cloth === id ? "cloth-cell on" : "cloth-cell"}
+                  onClick={() => {
+                    saveCloth(id);
+                    setAllCloths(false);
+                  }}
+                >
+                  <i style={{ background: CLOTH_THEMES[id].swatch }} />
+                  <span>{CLOTH_THEMES[id].label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {hands ? <HandRankings onClose={() => setHands(false)} /> : null}
     </main>
   );
 }
 
-function visibleAvatars(current: AvatarId): AvatarId[] {
-  const first = AVATAR_IDS.slice(0, 5);
-  if (first.includes(current)) return first;
-  return [...first.slice(0, 4), current];
+function visible<T extends string>(ids: readonly T[], current: T, count: number): T[] {
+  const first = ids.slice(0, count);
+  if (first.includes(current)) return [...first];
+  return [...first.slice(0, count - 1), current];
 }
 
 function Seg({
@@ -246,48 +273,10 @@ function Seg({
   );
 }
 
-function HistorySheet({ view, error, onClose }: { view: HistoryView; error: string; onClose: () => void }) {
+function Caret() {
   return (
-    <div className="sheet history-sheet" role="dialog" aria-modal="true" aria-label="History">
-      <header className="profile-head">
-        <button type="button" className="save-link" onClick={onClose}>
-          Back
-        </button>
-        <h1>History</h1>
-        <span />
-      </header>
-      <div className="replica-body">
-        <p className="hist-net">{view.net > 0 ? `+${fmt(view.net)}` : view.net < 0 ? `−${fmt(view.net)}` : "0"}</p>
-        <div className="hist-stats">
-          <div>
-            <span>Hands</span>
-            <strong>{view.hands}</strong>
-          </div>
-          <div>
-            <span>Win rate</span>
-            <strong>{view.winRate == null ? "—" : `${view.winRate}%`}</strong>
-          </div>
-          <div>
-            <span>Biggest</span>
-            <strong>{fmt(view.biggest)}</strong>
-          </div>
-        </div>
-        {error ? <p className="flash">{error}</p> : null}
-        {view.rows.length === 0 ? <p className="empty-note">No hands yet</p> : null}
-        {view.rows.map((row) => (
-          <article key={row.id} className="glass hist-row">
-            <span className="hist-cards">
-              <PlayingCard size="mini" card={row.hole[0]} />
-              <PlayingCard size="mini" card={row.hole[1]} />
-            </span>
-            <span>
-              <b>{row.room}</b>
-              <i>{whenLabel(row.at)}</i>
-            </span>
-            <em className={row.delta >= 0 ? "up" : "down"}>{fmtSigned(row.delta)}</em>
-          </article>
-        ))}
-      </div>
-    </div>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#cfcbc2" strokeWidth="1.5" aria-hidden="true">
+      <path d="M9 5l7 7-7 7" />
+    </svg>
   );
 }

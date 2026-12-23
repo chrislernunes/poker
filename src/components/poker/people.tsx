@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { addFriend, friends, groups, loadSocial, type Friend, type Group } from "@/lib/poker/social";
 import { Portrait } from "./avatars";
-import { BottomNav } from "./ui";
+import { BottomNav, useLook } from "./ui";
 
 export function PeopleScreen() {
   const navigate = useNavigate();
+  const look = useLook();
   const [tab, setTab] = useState<"friends" | "groups">("friends");
   const [list, setList] = useState<Friend[]>([]);
   const [rooms, setRooms] = useState<Group[]>([]);
@@ -29,7 +30,7 @@ export function PeopleScreen() {
     <main className="phone replica social">
       <header className="social-head">
         <span className="you-dot">
-          <Portrait id="arjun" size={36} />
+          <Portrait id={look.avatar} size={48} />
           <i />
         </span>
         <h1>People</h1>
