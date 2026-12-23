@@ -1,24 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { fetchLobby } from "@/lib/poker/api";
-import { CLOTH_THEMES, CLOTHS } from "@/lib/poker/cloth";
 import {
   AVATAR_IDS,
   savedName,
   saveAppearance,
   saveAvatar,
-  saveCloth,
-  saveFont,
   saveName,
   session,
   tidyName,
-  type AvatarId,
-  type Cloth,
 } from "@/lib/poker/format";
 import { Portrait, avatarLabel } from "./avatars";
 import { BottomNav, FeltBanner, HandRankings, useLook } from "./ui";
-
-const SHOWN_CLOTHS = CLOTHS.slice(0, 5);
 
 export function ProfileScreen() {
   const navigate = useNavigate();
@@ -28,7 +21,6 @@ export function ProfileScreen() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [allAvatars, setAllAvatars] = useState(false);
-  const [allCloths, setAllCloths] = useState(false);
   const [hands, setHands] = useState(false);
 
   useEffect(() => {
@@ -60,10 +52,9 @@ export function ProfileScreen() {
   };
 
   const avatars = visible(AVATAR_IDS, look.avatar, 5);
-  const cloths = visible(SHOWN_CLOTHS, look.cloth, 5);
 
   return (
-    <main className="phone replica profile-screen" data-font={look.font} data-appearance={look.appearance}>
+    <main className="phone replica profile-screen" data-font="classic" data-appearance={look.appearance}>
       <div className="id-card">
         <FeltBanner height={64} />
         <span className="id-face">
@@ -122,38 +113,6 @@ export function ProfileScreen() {
             <button type="button" className="more-avatars" aria-label="See all 12 avatars" onClick={() => setAllAvatars(true)}>
               +7
             </button>
-          </div>
-        </section>
-        <section className="field">
-          <span className="field-label">Table colour</span>
-          <div className="glass swatch-row" role="group" aria-label="Table colour">
-            {cloths.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={look.cloth === id ? "cloth-dot on" : "cloth-dot"}
-                style={{ background: CLOTH_THEMES[id].swatch }}
-                aria-label={`${CLOTH_THEMES[id].label} table`}
-                onClick={() => saveCloth(id)}
-              />
-            ))}
-            <button type="button" className="more-avatars" aria-label="See all 8 table colours" onClick={() => setAllCloths(true)}>
-              +3
-            </button>
-          </div>
-        </section>
-        <section className="field">
-          <span className="field-label">Font style</span>
-          <div className="glass seg" role="group" aria-label="Font style">
-            <Seg pressed={look.font === "classic"} family="'Cormorant Garamond', serif" onClick={() => saveFont("classic")}>
-              Classic
-            </Seg>
-            <Seg pressed={look.font === "modern"} family="Inter, sans-serif" onClick={() => saveFont("modern")}>
-              Modern
-            </Seg>
-            <Seg pressed={look.font === "royal"} family="'Cinzel', serif" onClick={() => saveFont("royal")}>
-              Royal
-            </Seg>
           </div>
         </section>
         <section className="field">
@@ -216,34 +175,6 @@ export function ProfileScreen() {
           </div>
         </div>
       ) : null}
-      {allCloths ? (
-        <div className="sheet" role="dialog" aria-modal="true" aria-label="Table colour" onClick={() => setAllCloths(false)}>
-          <div className="sheet-card" onClick={(event) => event.stopPropagation()}>
-            <header>
-              <h2>Table colour</h2>
-              <button type="button" onClick={() => setAllCloths(false)} aria-label="Close">
-                ×
-              </button>
-            </header>
-            <div className="cloth-grid">
-              {CLOTHS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={look.cloth === id ? "cloth-cell on" : "cloth-cell"}
-                  onClick={() => {
-                    saveCloth(id);
-                    setAllCloths(false);
-                  }}
-                >
-                  <i style={{ background: CLOTH_THEMES[id].swatch }} />
-                  <span>{CLOTH_THEMES[id].label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
       {hands ? <HandRankings onClose={() => setHands(false)} /> : null}
     </main>
   );
@@ -257,17 +188,15 @@ function visible<T extends string>(ids: readonly T[], current: T, count: number)
 
 function Seg({
   pressed,
-  family,
   onClick,
   children,
 }: {
   pressed: boolean;
-  family?: string;
   onClick: () => void;
   children: string;
 }) {
   return (
-    <button type="button" aria-pressed={pressed} style={family ? { fontFamily: family } : undefined} onClick={onClick}>
+    <button type="button" aria-pressed={pressed} onClick={onClick}>
       {children}
     </button>
   );

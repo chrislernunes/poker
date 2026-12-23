@@ -13,11 +13,12 @@ import {
   type Card,
   type Hand,
 } from "./engine";
+import { CITY_ORDER } from "./cities";
 
 const TURN_MS = 20_000;
 const SHOW_MS = 5_200;
 const FOLD_MS = 2_600;
-const START_BANKROLL = 100_000;
+const START_BANKROLL = 1_000_000;
 const HOUSE_CAP = 6;
 const PRIVATE_BUY = 10_000;
 
@@ -679,7 +680,23 @@ async function seatHuman(sql: Sql, player: Player, room: Room, wantedSeat: numbe
     `;
     return;
   }
-  if (mine.length > 0) fail("Leave your current table first");
+  if (mine.length > 0) {
+    // Clear any previous seats so switching tables always works
+    for (const s of mine) {
+      const stackRows = await sql<{ stack: number }>`
+        select stack from poker_seats where room_id = ${s.room_id} and seat_index = ${s.seat_index} and player_id = ${player.id}
+      `;
+      const stack = stackRows[0] ? num(stackRows[0].stack) : 0;
+      await sql`
+        update poker_seats
+        set player_id = null, stack = 0, sitting_out = false, leaving = false
+        where room_id = ${s.room_id} and seat_index = ${s.seat_index} and player_id = ${player.id}
+      `;
+      if (stack > 0) {
+        await sql`update poker_players set bankroll = bankroll + ${stack} where id = ${player.id}`;
+      }
+    }
+  }
   if ((await seatedCount(sql)) >= HOUSE_CAP) fail("Six players is the house limit");
   if (player.bankroll < room.buy_in) fail(`Buy-in is ${room.buy_in.toLocaleString("en-US")}`);
   const open = await loadSeats(sql, room.id);
@@ -933,7 +950,7 @@ export const fetchLobby = createServerFn({ method: "POST" })
         group by r.id
         order by r.big_blind desc, r.name asc
       `;
-      const order = ["high-rollers", "fifty", "the-ten", "computer"];
+      const order = CITY_ORDER as readonly string[];
       tables.sort((a, b) => {
         const ia = order.indexOf(a.code);
         const ib = order.indexOf(b.code);
@@ -1019,6 +1036,31 @@ export const fetchTable = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data }) => locked((sql) => sync(sql, data.code, data.token, data.nickname)));
 
+export const findPlayer = createServerFn({ method: "POST" })
+  .validator((data: { token?: string; name?: string } | undefined) => ({
+    token: cleanToken(data?.token),
+    name: typeof data?.name === "string" ? data.name.replace(/\s+/g, " ").trim().slice(0, 14) : "",
+  }))
+  .handler(async ({ data }): Promise<{ ok: true; id: string; nickname: string } | { ok: false; reason: "missing" | "self" }> => {
+    return locked(async (sql) => {
+      const me = await ensure(sql, data.token, null);
+      if (data.name.length < 2) return { ok: false, reason: "missing" };
+      const rows = await sql<{ id: string; nickname: string }>`
+        select id, nickname
+        from poker_players
+        where coalesce(is_bot, false) = false
+          and nickname <> ''
+          and lower(nickname) = lower(${data.name})
+        order by created_at asc
+        limit 8
+      `;
+      const exact = rows.find((row) => row.nickname === data.name) ?? rows[0];
+      if (!exact) return { ok: false, reason: "missing" };
+      if (exact.id === me.id) return { ok: false, reason: "self" };
+      return { ok: true, id: exact.id, nickname: exact.nickname };
+    });
+  });
+
 export const joinTable = createServerFn({ method: "POST" })
   .validator((data: { token?: string; code?: string; nickname?: string; seat?: number } | undefined) => {
     const seat = data?.seat;
@@ -1037,7 +1079,7 @@ export const joinTable = createServerFn({ method: "POST" })
       const room = await roomByCode(sql, data.code);
       await sql`select id from poker_rooms where id = ${room.id} for update`;
       await seatHuman(sql, player, room, data.seat);
-      if (room.code === "computer") {
+      if (room.code === "macau" || room.code === "computer") {
         const bots = await sql`
           select s.seat_index from poker_seats s
           join poker_players p on p.id = s.player_id
@@ -1063,10 +1105,6 @@ export const leaveTable = createServerFn({ method: "POST" })
       const player = await ensure(sql, data.token, data.nickname);
       const room = await roomByCode(sql, data.code);
       await sql`select id from poker_rooms where id = ${room.id} for update`;
-      await sql`
-        update poker_seats set leaving = true, sitting_out = true
-        where room_id = ${room.id} and player_id = ${player.id}
-      `;
       const live = await loadLive(sql, room.id);
       if (live && live.row.status === "active") {
         const mine = live.seats.find((s) => s.player_id === player.id);
@@ -1074,9 +1112,23 @@ export const leaveTable = createServerFn({ method: "POST" })
           await persist(sql, live.row.id, forceFold(toHand(live), mine.seat_index));
         }
       }
+      const seats = await sql<{ seat_index: number; stack: number }>`
+        select seat_index, stack from poker_seats
+        where room_id = ${room.id} and player_id = ${player.id}
+      `;
+      for (const s of seats) {
+        const stack = num(s.stack);
+        await sql`
+          update poker_seats
+          set player_id = null, stack = 0, sitting_out = false, leaving = false
+          where room_id = ${room.id} and seat_index = ${num(s.seat_index)} and player_id = ${player.id}
+        `;
+        if (stack > 0) {
+          await sql`update poker_players set bankroll = bankroll + ${stack} where id = ${player.id}`;
+        }
+      }
       await progress(sql, room.id);
-      const fresh = await roomById(sql, room.id);
-      return buildView(sql, fresh, await ensure(sql, data.token, null));
+      return buildView(sql, await roomById(sql, room.id), await ensure(sql, data.token, null));
     });
   });
 

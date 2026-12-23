@@ -34,7 +34,7 @@ type Store = {
   requests: Friend[];
 };
 
-const KEY = "poker.social.v1";
+const KEY = "poker.social.v2";
 
 const NAMES: Record<string, string> = {
   marcus: "Marcus",
@@ -67,27 +67,61 @@ function seedFriends(): Friend[] {
 function seedGroups(): Group[] {
   return [
     { id: "nashedi", name: "Nashedi boys", about: "Let’s rave", color: "#43206b", members: ["marcus", "viktor", "meera", "sofia"], openInvite: true },
-    { id: "friday", name: "Friday Night", about: "Table opens at 9", color: "#14306b", members: ["viktor", "kenji", "rafael"], openInvite: true },
-    { id: "rats", name: "River Rats", about: "Never fold", color: "#0c4a35", members: ["meera", "isla", "noor"], openInvite: false },
-    { id: "allin", name: "All-in Club", about: "No slow rolls", color: "#b84a0c", members: ["omar", "henrik", "zara"], openInvite: true },
-    { id: "short", name: "Short Stack", about: "Small stakes", color: "#6e1424", members: ["sofia", "isla"], openInvite: true },
-    { id: "felt", name: "The Felt", about: "Weekly league", color: "#0d4a50", members: ["rafael", "kenji", "marcus"], openInvite: true },
+    { id: "friday", name: "Friday Night", about: "Table opens at 9", color: "#14306b", members: ["viktor", "kenji", "rafael", "omar"], openInvite: true },
   ];
+}
+
+function longChat(prefix: string, from: string, lines: string[]): ChatMessage[] {
+  return lines.map((text, index) => ({
+    id: `${prefix}-${index}`,
+    from: index % 3 === 0 ? "you" : from,
+    text,
+    at: new Date(Date.now() - (lines.length - index) * 3600_000).toISOString(),
+    kind: "text" as const,
+  }));
 }
 
 function seedMessages(): Record<string, ChatMessage[]> {
   return {
     "group:nashedi": [
       { id: "s1", from: "system", text: "grimmjow101 invited slajz3r", at: "2025-05-31T18:00:00.000Z", kind: "system" },
+      ...longChat("n", "marcus", [
+        "Who’s in for tonight?",
+        "I’m in. What stakes?",
+        "The Ten. 50 / 100",
+        "Count me in",
+        "Same, bring chips",
+        "Table is open",
+        "On my way",
+        "Don’t be late",
+        "We’re starting in 10",
+        "Seated",
+        "Nice hand",
+        "Again?",
+        "One more",
+        "I’m done, good game",
+      ]),
       { id: "s2", from: "system", text: "bubblyblyy invited timjoe52", at: "2025-09-20T18:00:00.000Z", kind: "system" },
-      { id: "m1", from: "omar", text: "Let’s play a game 😛", at: "2025-09-16T22:55:00.000Z", kind: "text" },
-      { id: "s3", from: "system", text: "litquidity invited vegboiii", at: "2026-07-11T18:00:00.000Z", kind: "system" },
     ],
+    "group:friday": longChat("f", "viktor", [
+      "Friday table is set",
+      "What time?",
+      "9 sharp",
+      "I’ll be there",
+      "Same",
+      "Bring the usual",
+      "High rollers or the ten?",
+      "The ten, keep it friendly",
+      "Perfect",
+      "See you then",
+      "Don’t forget the buy-in",
+      "Got it",
+    ]),
     "direct:marcus": [
       { id: "d1", from: "marcus", text: "Table tonight?", at: isoHoursAgo(2), kind: "text" },
       { id: "d2", from: "you", text: "In. What stakes?", at: isoHoursAgo(1.9), kind: "text" },
       { id: "d3", from: "marcus", text: "The Ten. 50 / 100", at: isoHoursAgo(1.8), kind: "text" },
-      { id: "d4", from: "marcus", text: "Marcus invited you", at: isoHoursAgo(1.7), kind: "invite", table: "the-ten" },
+      { id: "d4", from: "marcus", text: "Marcus invited you", at: isoHoursAgo(1.7), kind: "invite", table: "singapore" },
       { id: "d5", from: "you", text: "Joining now", at: isoHoursAgo(1.5), kind: "text" },
     ],
   };
@@ -196,10 +230,42 @@ export function addFriend(name: string): Friend | null {
   const store = read();
   const id = clean.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 12) || `f${Date.now().toString(36)}`;
   if (store.friends.some((friend) => friend.id === id)) return store.friends.find((friend) => friend.id === id) ?? null;
+  if (store.requests.some((friend) => friend.id === id)) return null;
   const friend: Friend = { id, name: clean, avatar: "marcus", online: true };
-  store.friends = [friend, ...store.friends];
+  store.requests = [friend, ...store.requests];
   write(store);
   return friend;
+}
+
+/** Record a player that was looked up in the database. Never invents a name. */
+export function requestPlayer(player: { id: string; name: string; avatar: Friend["avatar"] }): "sent" | "friends" | "pending" {
+  const store = read();
+  if (store.friends.some((friend) => friend.id === player.id || friend.name.toLowerCase() === player.name.toLowerCase())) {
+    return "friends";
+  }
+  if (store.requests.some((friend) => friend.id === player.id || friend.name.toLowerCase() === player.name.toLowerCase())) {
+    return "pending";
+  }
+  store.requests = [{ id: player.id, name: player.name, avatar: player.avatar, online: true }, ...store.requests];
+  write(store);
+  return "sent";
+}
+
+export function unfriend(id: string) {
+  const store = read();
+  store.friends = store.friends.filter((friend) => friend.id !== id);
+  delete store.messages[`direct:${id}`];
+  write(store);
+}
+
+export function blockFriend(id: string) {
+  unfriend(id);
+}
+
+export function deleteChat(id: string) {
+  const store = read();
+  delete store.messages[`direct:${id}`];
+  write(store);
 }
 
 export function requests(): Friend[] {

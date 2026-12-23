@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { friendById, friendName, groupById, sendMessage, setOpenInvite, thread, type ChatMessage, type Group } from "@/lib/poker/social";
 import { savedAvatar } from "@/lib/poker/format";
 import { Portrait } from "./avatars";
-import { ChatLine, Composer } from "./chat";
+import { blindsLabel, INVITE_TABLES } from "@/lib/poker/cities";
+import { ChatLine, Composer, TablePicker } from "./chat";
 
 export function GroupScreen({ id }: { id: string }) {
   const navigate = useNavigate();
@@ -12,6 +13,7 @@ export function GroupScreen({ id }: { id: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
   const [pinned, setPinned] = useState(true);
+  const [pick, setPick] = useState(false);
   const you = savedAvatar();
 
   const refresh = () => {
@@ -148,17 +150,12 @@ export function GroupScreen({ id }: { id: string }) {
       </div>
       {view === "games" ? (
         <div className="panel">
-          {[
-            ["high-rollers", "High Rollers", "500 / 1,000"],
-            ["fifty", "The Fifty", "250 / 500"],
-            ["the-ten", "The Ten", "50 / 100"],
-            ["computer", "vs Computer", "10 / 20"],
-          ].map(([code, label, blinds]) => (
-            <button key={code} type="button" onClick={() => void navigate({ to: "/table/$code", params: { code: code! } })}>
+          {INVITE_TABLES.map((city) => (
+            <button key={city.code} type="button" onClick={() => void navigate({ to: "/table/$code", params: { code: city.code } })}>
               <span className="icon-bubble">♠</span>
               <span>
-                {label}
-                <i>{blinds}</i>
+                {city.name}
+                <i>{blindsLabel(city.sb, city.bb)}</i>
               </span>
             </button>
           ))}
@@ -222,13 +219,23 @@ export function GroupScreen({ id }: { id: string }) {
             placeholder="Say hello…"
             value={text}
             onChange={setText}
-            onGame={() => setView("games")}
+            onGame={() => setPick(true)}
             onSticker={() => setText((value) => `${value} 😛`)}
             onSend={() => {
               sendMessage(`group:${group.id}`, "you", text);
               setText("");
             }}
           />
+          {pick ? (
+            <TablePicker
+              onClose={() => setPick(false)}
+              onPick={(code) => {
+                sendMessage(`group:${group.id}`, "you", "Game started", { kind: "invite", table: code });
+                setPick(false);
+                void navigate({ to: "/table/$code", params: { code } });
+              }}
+            />
+          ) : null}
         </>
       ) : null}
     </main>

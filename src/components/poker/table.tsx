@@ -108,7 +108,7 @@ const BOXES: Record<number, { l: number; t: number }[]> = {
 export function TableScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const look = useLook();
-  const cloth = CLOTH_THEMES[look.cloth];
+  const cloth = CLOTH_THEMES.oxblood;
   const scale = useBoardScale();
   const [view, setView] = useState<TableView | null>(null);
   const [error, setError] = useState("");

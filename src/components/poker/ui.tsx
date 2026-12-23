@@ -5,7 +5,6 @@ import {
   savedAppearance,
   savedAvatar,
   savedCloth,
-  savedFont,
   type Appearance,
   type AvatarId,
   type Cloth,
@@ -23,7 +22,7 @@ export function useLook(): { cloth: Cloth; font: FontStyle; appearance: Appearan
     const read = () =>
       setLook({
         cloth: savedCloth(),
-        font: savedFont(),
+        font: "classic",
         appearance: savedAppearance(),
         avatar: savedAvatar(),
       });

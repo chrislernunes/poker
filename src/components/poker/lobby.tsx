@@ -1,43 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { fetchLobby, joinTable, type LobbyView } from "@/lib/poker/api";
+import { CITIES } from "@/lib/poker/cities";
 import { fmt, cachedChips, savedName, saveChips, saveName, session, tidyName } from "@/lib/poker/format";
 import { Portrait } from "./avatars";
+import { CityArt } from "./city-art";
 import { BottomNav, NameDialog, useLook } from "./ui";
-
-const FALLBACK: LobbyView["tables"] = [
-  { code: "high-rollers", name: "High Rollers", sb: 500, bb: 1000, buyIn: 100000, seated: 0, max: 6 },
-  { code: "fifty", name: "The Fifty", sb: 250, bb: 500, buyIn: 50000, seated: 0, max: 6 },
-  { code: "the-ten", name: "The Ten", sb: 50, bb: 100, buyIn: 10000, seated: 0, max: 6 },
-  { code: "computer", name: "vs Computer", sb: 10, bb: 20, buyIn: 1000, seated: 0, max: 2 },
-];
-
-const CARD: Record<string, { suit: string; tall: boolean; gradient: string; cta: string }> = {
-  "high-rollers": {
-    suit: "♠",
-    tall: true,
-    gradient: "linear-gradient(135deg,#7c192cb3,#2a060d66)",
-    cta: "Join",
-  },
-  fifty: {
-    suit: "♦",
-    tall: false,
-    gradient: "linear-gradient(135deg,#1a3b80b3,#07112b66)",
-    cta: "Join",
-  },
-  "the-ten": {
-    suit: "♣",
-    tall: false,
-    gradient: "linear-gradient(135deg,#10603fb3,#031a1166)",
-    cta: "Join",
-  },
-  computer: {
-    suit: "♥",
-    tall: false,
-    gradient: "linear-gradient(135deg,#4a2479b3,#15082a66)",
-    cta: "Play",
-  },
-};
 
 export function LobbyScreen() {
   const navigate = useNavigate();
@@ -116,11 +84,11 @@ export function LobbyScreen() {
     setPending({ code });
   };
 
-  const tables = view?.tables.length ? view.tables : FALLBACK;
+  const live = new Map((view?.tables ?? []).map((table) => [table.code, table]));
   const name = view?.nickname || (ready ? savedName() : "");
 
   return (
-    <main className="phone replica" data-font={look.font} data-appearance={look.appearance}>
+    <main className="phone replica" data-font="classic" data-appearance={look.appearance}>
       <header className="hi-row">
         <div className="hi-id">
           <Portrait id={look.avatar} size={48} />
@@ -131,43 +99,36 @@ export function LobbyScreen() {
           <strong>{chips == null ? "—" : fmt(chips)}</strong>
         </div>
       </header>
-      <div className="room-stack">
+      <div className="city-list">
         {error ? <p className="flash">{error}</p> : null}
-        {tables.map((table) => {
-          const skin = CARD[table.code] ?? {
-            suit: "♠",
-            tall: false,
-            gradient: "linear-gradient(135deg,#2a2a2ab3,#11111166)",
-            cta: "Join",
-          };
-          const seats =
-            table.code === "computer"
-              ? "Practice, heads-up"
-              : table.seated > 0
-                ? `${table.seated} of ${table.max} seated`
-                : `${table.max} seats open`;
+        {CITIES.map((city) => {
+          const row = live.get(city.code);
+          const seated = row?.seated ?? 0;
+          const max = row?.max ?? city.max;
+          const seats = city.practice
+            ? "Practice, heads-up"
+            : seated > 0
+              ? `${seated} of ${max} seated`
+              : `${max} seats open`;
           return (
-            <article
-              key={table.code}
-              className={skin.tall ? "room tall" : "room"}
-              style={{ background: skin.gradient }}
-            >
-              <span className="room-suit" aria-hidden="true">
-                {skin.suit}
-              </span>
-              <div className="room-top">
-                <h2>{table.name}</h2>
-                <span>{seats}</span>
-              </div>
-              <div className="room-bot">
+            <article key={city.code} className={city.tall ? "city-card tall" : "city-card"} style={{ background: city.gradient }}>
+              <CityArt code={city.code} tall={city.tall} />
+              <div className="city-top">
                 <div>
-                  <p className="blinds">
-                    {fmt(table.sb)} / {fmt(table.bb)}
-                  </p>
-                  <p className="buyin">Blinds · Buy-in {fmt(table.buyIn)}</p>
+                  <h2>{city.name}</h2>
+                  <p className="city-tag">{city.tagline}</p>
                 </div>
-                <button className={skin.tall ? "join-gold wide" : "join-gold"} onClick={() => ask(table.code)}>
-                  {skin.cta}
+                <p className="city-seats">{seats}</p>
+              </div>
+              <div className="city-bot">
+                <div>
+                  <p className="city-blinds">
+                    {fmt(city.sb)} / {fmt(city.bb)}
+                  </p>
+                  <p className="city-buy">Blinds · Buy-in {fmt(city.buyIn)}</p>
+                </div>
+                <button type="button" className="city-join" aria-label={`${city.cta} ${city.name}`} onClick={() => ask(city.code)}>
+                  {city.cta}
                 </button>
               </div>
             </article>
