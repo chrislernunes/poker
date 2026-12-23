@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { findPlayer } from "@/lib/poker/api";
+import { fetchSocial, requestFriend, respondFriend } from "@/lib/poker/api";
 import { AVATAR_IDS, savedName, session, type AvatarId } from "@/lib/poker/format";
-import { friends, groups, loadSocial, requestPlayer, requests, type Friend, type Group } from "@/lib/poker/social";
+import { friends, groups, loadSocial, syncRealFriends, type Friend, type Group } from "@/lib/poker/social";
 import { Portrait } from "./avatars";
 import { BottomNav, useLook } from "./ui";
+
+type Person = { id: string; nickname: string };
 
 export function PeopleScreen() {
   const navigate = useNavigate();
@@ -12,7 +14,8 @@ export function PeopleScreen() {
   const [tab, setTab] = useState<"friends" | "groups">("friends");
   const [list, setList] = useState<Friend[]>([]);
   const [rooms, setRooms] = useState<Group[]>([]);
-  const [sent, setSent] = useState<Friend[]>([]);
+  const [incoming, setIncoming] = useState<Person[]>([]);
+  const [outgoing, setOutgoing] = useState<Person[]>([]);
   const [sheet, setSheet] = useState<null | "add" | "share" | "requests">(null);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
@@ -22,11 +25,26 @@ export function PeopleScreen() {
     loadSocial();
     setList(friends());
     setRooms(groups());
-    setSent(requests());
   };
 
   useEffect(() => {
     refresh();
+    let stop = false;
+    const pull = () => {
+      void fetchSocial({ data: session() })
+        .then((next) => {
+          if (stop) return;
+          setIncoming(next.incoming);
+          setOutgoing(next.outgoing);
+          syncRealFriends(next.friends.map((person) => ({ id: person.id, name: person.nickname, avatar: portraitFor(person.id) })));
+          refresh();
+        })
+        .catch(() => {
+          /* keep the local list if the room is offline */
+        });
+    };
+    pull();
+    const id = window.setInterval(pull, 4000);
     const onChange = () => refresh();
     window.addEventListener("poker-social", onChange);
     const params = new URLSearchParams(window.location.search);
@@ -35,7 +53,11 @@ export function PeopleScreen() {
       setSheet("add");
       setName(add);
     }
-    return () => window.removeEventListener("poker-social", onChange);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+      window.removeEventListener("poker-social", onChange);
+    };
   }, []);
 
   const shareLink = `${window.location.origin}/people?add=${encodeURIComponent(savedName() || "player")}`;
@@ -88,7 +110,7 @@ export function PeopleScreen() {
               <span className="icon-bubble">
                 <Plus />
               </span>
-              <span>Friend requests{sent.length ? ` (${sent.length})` : ""}</span>
+              <span>Friend requests{incoming.length ? ` (${incoming.length})` : ""}</span>
             </button>
           </div>
           <span className="section-kicker">FRIENDS ({list.length})</span>
@@ -145,20 +167,19 @@ export function PeopleScreen() {
                 return;
               }
               setBusy(true);
-              void findPlayer({ data: { ...session(), name: clean } })
+              void requestFriend({ data: { ...session(), name: clean } })
                 .then((found) => {
                   if (!found.ok) {
                     setNote(found.reason === "self" ? "That's your username" : "No player with that username");
                     return;
                   }
-                  const status = requestPlayer({ id: found.id, name: found.nickname, avatar: portraitFor(found.id) });
                   setName("");
                   setSheet(null);
                   setNote(
-                    status === "sent"
+                    found.status === "sent"
                       ? `Request sent to ${found.nickname}`
-                      : status === "friends"
-                        ? `${found.nickname} is already a friend`
+                      : found.status === "friends"
+                        ? `${found.nickname} is now a friend`
                         : `Request already sent to ${found.nickname}`,
                   );
                   refresh();
@@ -210,23 +231,71 @@ export function PeopleScreen() {
         <div className="sheet" onClick={() => setSheet(null)}>
           <div className="sheet-card" onClick={(event) => event.stopPropagation()}>
             <header>
-              <h2>Sent requests</h2>
+              <h2>Friend requests</h2>
               <button type="button" onClick={() => setSheet(null)} aria-label="Close">
                 ×
               </button>
             </header>
-            {sent.length === 0 ? <p className="empty-note">No requests sent</p> : null}
-            <div className="panel">
-              {sent.map((friend) => (
-                <div key={friend.id} className="member">
-                  <Portrait id={friend.avatar} size={40} />
-                  <span>
-                    {friend.name}
-                    <i>Pending</i>
-                  </span>
+            {incoming.length === 0 && outgoing.length === 0 ? <p className="empty-note">No requests</p> : null}
+            {incoming.length ? (
+              <>
+                <span className="section-kicker">INCOMING</span>
+                <div className="panel">
+                  {incoming.map((person) => (
+                    <div key={person.id} className="member request-row">
+                      <Portrait id={portraitFor(person.id)} size={40} />
+                      <span>
+                        {person.nickname}
+                        <i>Wants to add you</i>
+                      </span>
+                      <button
+                        type="button"
+                        className="mini-yes"
+                        onClick={() => {
+                          void respondFriend({ data: { ...session(), id: person.id, accept: true } }).then(() => {
+                            setNote(`${person.nickname} added`);
+                            void fetchSocial({ data: session() }).then((next) => {
+                              setIncoming(next.incoming);
+                              setOutgoing(next.outgoing);
+                              syncRealFriends(next.friends.map((row) => ({ id: row.id, name: row.nickname, avatar: portraitFor(row.id) })));
+                            });
+                          });
+                        }}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-no"
+                        onClick={() => {
+                          void respondFriend({ data: { ...session(), id: person.id, accept: false } }).then(() => {
+                            setIncoming((rows) => rows.filter((row) => row.id !== person.id));
+                          });
+                        }}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </>
+            ) : null}
+            {outgoing.length ? (
+              <>
+                <span className="section-kicker">SENT</span>
+                <div className="panel">
+                  {outgoing.map((person) => (
+                    <div key={person.id} className="member">
+                      <Portrait id={portraitFor(person.id)} size={40} />
+                      <span>
+                        {person.nickname}
+                        <i>Pending</i>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : null}
           </div>
         </div>
       ) : null}

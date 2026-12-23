@@ -220,7 +220,6 @@ export function GroupScreen({ id }: { id: string }) {
             value={text}
             onChange={setText}
             onGame={() => setPick(true)}
-            onSticker={() => setText((value) => `${value} 😛`)}
             onSend={() => {
               sendMessage(`group:${group.id}`, "you", text);
               setText("");

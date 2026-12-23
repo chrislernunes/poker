@@ -13,7 +13,7 @@ import {
   type Card,
   type Hand,
 } from "./engine";
-import { CITY_ORDER } from "./cities";
+import { CITY_ORDER, CITIES } from "./cities";
 
 const TURN_MS = 20_000;
 const SHOW_MS = 5_200;
@@ -259,7 +259,40 @@ async function ensure(sql: Sql, token: string, nickname: string | null): Promise
   return { ...row, bankroll: num(row.bankroll) };
 }
 
+async function ensureCityRooms(sql: Sql): Promise<void> {
+  for (const city of CITIES) {
+    await sql`
+      insert into poker_rooms (id, code, name, small_blind, big_blind, buy_in, max_seats, is_private, listed)
+      values (${city.code}, ${city.code}, ${city.name}, ${city.sb}, ${city.bb}, ${city.buyIn}, ${city.max}, false, true)
+      on conflict (code) do update set
+        name = excluded.name,
+        small_blind = excluded.small_blind,
+        big_blind = excluded.big_blind,
+        buy_in = excluded.buy_in,
+        max_seats = excluded.max_seats,
+        is_private = false,
+        listed = true
+    `;
+  }
+  await sql.query(
+    `insert into poker_seats (room_id, seat_index, stack)
+     select r.id, g.seat, 0
+     from poker_rooms r
+     join (
+       select 0 as seat
+       union all select 1
+       union all select 2
+       union all select 3
+       union all select 4
+       union all select 5
+     ) g on g.seat < r.max_seats
+     where r.code in ('paris','london','dubai','tokyo','mumbai','new-york','monte-carlo','las-vegas','singapore','macau')
+     on conflict (room_id, seat_index) do nothing`,
+  );
+}
+
 async function roomByCode(sql: Sql, code: string): Promise<Room> {
+  await ensureCityRooms(sql);
   const rows = await sql<Room>`select * from poker_rooms where code = ${code} limit 1`;
   const room = rows[0];
   if (!room) fail("Table not found");
@@ -1058,6 +1091,145 @@ export const findPlayer = createServerFn({ method: "POST" })
       if (!exact) return { ok: false, reason: "missing" };
       if (exact.id === me.id) return { ok: false, reason: "self" };
       return { ok: true, id: exact.id, nickname: exact.nickname };
+    });
+  });
+
+type SocialPerson = { id: string; nickname: string };
+
+export const fetchSocial = createServerFn({ method: "POST" })
+  .validator((data: { token?: string } | undefined) => ({ token: cleanToken(data?.token) }))
+  .handler(async ({ data }): Promise<{ friends: SocialPerson[]; incoming: SocialPerson[]; outgoing: SocialPerson[] }> => {
+    return locked(async (sql) => {
+      const me = await ensure(sql, data.token, null);
+      const friends = await sql<SocialPerson>`
+        select p.id, p.nickname
+        from poker_friendships f
+        join poker_players p on p.id = case when f.from_id = ${me.id} then f.to_id else f.from_id end
+        where f.status = 'accepted' and (f.from_id = ${me.id} or f.to_id = ${me.id})
+        order by p.nickname
+      `;
+      const incoming = await sql<SocialPerson>`
+        select p.id, p.nickname
+        from poker_friendships f
+        join poker_players p on p.id = f.from_id
+        where f.to_id = ${me.id} and f.status = 'pending'
+        order by f.created_at desc
+      `;
+      const outgoing = await sql<SocialPerson>`
+        select p.id, p.nickname
+        from poker_friendships f
+        join poker_players p on p.id = f.to_id
+        where f.from_id = ${me.id} and f.status = 'pending'
+        order by f.created_at desc
+      `;
+      return { friends, incoming, outgoing };
+    });
+  });
+
+export const requestFriend = createServerFn({ method: "POST" })
+  .validator((data: { token?: string; name?: string } | undefined) => ({
+    token: cleanToken(data?.token),
+    name: typeof data?.name === "string" ? data.name.replace(/\s+/g, " ").trim().slice(0, 14) : "",
+  }))
+  .handler(async ({ data }): Promise<{ ok: true; status: "sent" | "friends" | "pending"; id: string; nickname: string } | { ok: false; reason: "missing" | "self" }> => {
+    return locked(async (sql) => {
+      const me = await ensure(sql, data.token, null);
+      if (data.name.length < 2) return { ok: false, reason: "missing" };
+      const rows = await sql<{ id: string; nickname: string }>`
+        select id, nickname
+        from poker_players
+        where coalesce(is_bot, false) = false
+          and nickname <> ''
+          and lower(nickname) = lower(${data.name})
+          and id <> ${me.id}
+        order by created_at asc
+        limit 8
+      `;
+      const exact = rows.find((row) => row.nickname === data.name) ?? rows[0];
+      if (!exact) {
+        const self = await sql<{ id: string }>`
+          select id from poker_players
+          where id = ${me.id} and lower(nickname) = lower(${data.name})
+        `;
+        return { ok: false, reason: self.length ? "self" : "missing" };
+      }
+      const link = await sql<{ from_id: string; to_id: string; status: string }>`
+        select from_id, to_id, status from poker_friendships
+        where (from_id = ${me.id} and to_id = ${exact.id})
+           or (from_id = ${exact.id} and to_id = ${me.id})
+      `;
+      const accepted = link.some((row) => row.status === "accepted");
+      if (accepted) return { ok: true, status: "friends", id: exact.id, nickname: exact.nickname };
+      const inbound = link.find((row) => row.from_id === exact.id && row.to_id === me.id && row.status === "pending");
+      if (inbound) {
+        await sql`update poker_friendships set status = 'accepted' where from_id = ${exact.id} and to_id = ${me.id}`;
+        return { ok: true, status: "friends", id: exact.id, nickname: exact.nickname };
+      }
+      const outbound = link.find((row) => row.from_id === me.id && row.to_id === exact.id);
+      if (outbound) return { ok: true, status: "pending", id: exact.id, nickname: exact.nickname };
+      await sql`
+        insert into poker_friendships (id, from_id, to_id, status)
+        values (${crypto.randomUUID()}, ${me.id}, ${exact.id}, 'pending')
+      `;
+      return { ok: true, status: "sent", id: exact.id, nickname: exact.nickname };
+    });
+  });
+
+export const respondFriend = createServerFn({ method: "POST" })
+  .validator((data: { token?: string; id?: string; accept?: boolean } | undefined) => ({
+    token: cleanToken(data?.token),
+    id: typeof data?.id === "string" ? data.id.slice(0, 80) : "",
+    accept: Boolean(data?.accept),
+  }))
+  .handler(async ({ data }) => {
+    return locked(async (sql) => {
+      const me = await ensure(sql, data.token, null);
+      if (!data.id) return { ok: false };
+      if (data.accept) {
+        await sql`
+          update poker_friendships set status = 'accepted'
+          where from_id = ${data.id} and to_id = ${me.id} and status = 'pending'
+        `;
+      } else {
+        await sql`
+          delete from poker_friendships
+          where from_id = ${data.id} and to_id = ${me.id} and status = 'pending'
+        `;
+      }
+      return { ok: true };
+    });
+  });
+
+export const deleteAccount = createServerFn({ method: "POST" })
+  .validator((data: { token?: string } | undefined) => ({ token: cleanToken(data?.token) }))
+  .handler(async ({ data }) => {
+    return locked(async (sql) => {
+      const me = await ensure(sql, data.token, null);
+      const live = await sql<{ room_id: string; seat_index: number }>`
+        select room_id, seat_index from poker_seats where player_id = ${me.id}
+      `;
+      for (const seat of live) {
+        try {
+          const room = await roomById(sql, seat.room_id);
+          const hand = await loadLive(sql, room.id);
+          if (hand && hand.row.status === "active") {
+            const mine = hand.seats.find((row) => row.player_id === me.id);
+            if (mine && !mine.folded && !mine.all_in) {
+              await persist(sql, hand.row.id, forceFold(toHand(hand), mine.seat_index));
+            }
+          }
+        } catch {
+          /* still remove the seat below */
+        }
+      }
+      await sql`
+        update poker_seats
+        set player_id = null, stack = 0, sitting_out = false, leaving = false
+        where player_id = ${me.id}
+      `;
+      await sql`delete from poker_friendships where from_id = ${me.id} or to_id = ${me.id}`;
+      await sql`delete from poker_players where id = ${me.id}`;
+      return { ok: true };
     });
   });
 

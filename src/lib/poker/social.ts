@@ -1,4 +1,4 @@
-import { AVATAR_IDS, type AvatarId } from "./format";
+import type { AvatarId } from "./format";
 
 export type Friend = {
   id: string;
@@ -55,13 +55,29 @@ export function friendName(id: string): string {
   return NAMES[id] ?? id;
 }
 
+const SAMPLES = ["marcus", "viktor", "meera", "sofia"] as const;
+const SAMPLE_IDS = new Set<string>([
+  "arjun", "marcus", "viktor", "meera", "sofia", "zara", "kenji", "rafael", "isla", "noor", "omar", "henrik",
+]);
+
 function seedFriends(): Friend[] {
-  return AVATAR_IDS.filter((id) => id !== "arjun").map((id, index) => ({
+  return SAMPLES.map((id, index) => ({
     id,
     name: NAMES[id] ?? id,
     avatar: id,
-    online: index % 3 !== 2,
+    online: index % 2 === 0,
   }));
+}
+
+function normalizeFriends(list: Friend[]): Friend[] {
+  const real = list.filter((friend) => !SAMPLE_IDS.has(friend.id));
+  const seen = new Set<string>();
+  const merged = [...seedFriends(), ...real].filter((friend) => {
+    if (seen.has(friend.id)) return false;
+    seen.add(friend.id);
+    return true;
+  });
+  return merged;
 }
 
 function seedGroups(): Group[] {
@@ -141,6 +157,7 @@ function read(): Store {
     if (!raw) return empty();
     const parsed = JSON.parse(raw) as Store;
     if (!parsed.friends?.length) parsed.friends = seedFriends();
+    parsed.friends = normalizeFriends(parsed.friends);
     if (!parsed.groups) parsed.groups = seedGroups();
     if (!parsed.messages) parsed.messages = seedMessages();
     if (!parsed.requests) parsed.requests = [];
@@ -265,6 +282,19 @@ export function blockFriend(id: string) {
 export function deleteChat(id: string) {
   const store = read();
   delete store.messages[`direct:${id}`];
+  write(store);
+}
+
+export function syncRealFriends(people: { id: string; name: string; avatar: Friend["avatar"] }[]) {
+  const store = read();
+  const real = people.filter((person) => person.id && person.name);
+  const next = normalizeFriends([
+    ...store.friends.filter((friend) => !real.some((person) => person.id === friend.id)),
+    ...real.map((person) => ({ id: person.id, name: person.name, avatar: person.avatar, online: true })),
+  ]);
+  const same = next.length === store.friends.length && next.every((friend, index) => friend.id === store.friends[index]?.id && friend.name === store.friends[index]?.name);
+  if (same) return;
+  store.friends = next;
   write(store);
 }
 

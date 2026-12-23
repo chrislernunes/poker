@@ -12,6 +12,7 @@ type Snap = {
   handSeats: Record<string, unknown>[];
   results: Record<string, unknown>[];
   house: Record<string, unknown>[];
+  friendships?: Record<string, unknown>[];
 };
 
 let chain: Promise<unknown> = Promise.resolve();
@@ -149,7 +150,11 @@ async function exportSnap(sql: Sql): Promise<Snap> {
     id: num(row.id),
     cap: num(row.cap),
   }));
-  return { v: 1, players, rooms, seats, hands, handSeats, results, house };
+  const friendships = (await rows(sql, "select id, from_id, to_id, status, created_at from poker_friendships order by id")).map((row) => ({
+    ...row,
+    created_at: iso(row.created_at),
+  }));
+  return { v: 1, players, rooms, seats, hands, handSeats, results, house, friendships };
 }
 
 async function insertRows(sql: Sql, table: string, source: Record<string, unknown>[]) {
@@ -163,6 +168,7 @@ async function insertRows(sql: Sql, table: string, source: Record<string, unknow
 
 async function importSnap(sql: Sql, snap: Snap) {
   if (snap.v !== 1) throw new Error("Unknown ledger");
+  await sql.query("delete from poker_friendships");
   await sql.query("delete from poker_hand_seats");
   await sql.query("delete from poker_actions");
   await sql.query("delete from poker_results");
@@ -178,6 +184,7 @@ async function importSnap(sql: Sql, snap: Snap) {
   await insertRows(sql, "poker_hands", snap.hands);
   await insertRows(sql, "poker_hand_seats", snap.handSeats);
   await insertRows(sql, "poker_results", snap.results);
+  await insertRows(sql, "poker_friendships", snap.friendships ?? []);
   await sql.query(
     "select setval(pg_get_serial_sequence('poker_results', 'id'), greatest((select coalesce(max(id), 1) from poker_results), 1), (select max(id) is not null from poker_results))",
   );

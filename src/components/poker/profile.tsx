@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { fetchLobby } from "@/lib/poker/api";
+import { deleteAccount, fetchLobby } from "@/lib/poker/api";
 import {
   AVATAR_IDS,
+  clearLocalPlayer,
   savedName,
   saveAppearance,
   saveAvatar,
@@ -22,6 +23,8 @@ export function ProfileScreen() {
   const [busy, setBusy] = useState(false);
   const [allAvatars, setAllAvatars] = useState(false);
   const [hands, setHands] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setName(savedName());
@@ -68,6 +71,7 @@ export function ProfileScreen() {
           <Portrait id={look.avatar} size={72} />
         </span>
         <div className="id-name">
+          <span className="id-sizer">{name || "Name"}</span>
           <input
             ref={nameRef}
             aria-label="Username"
@@ -145,6 +149,9 @@ export function ProfileScreen() {
           </span>
           <Caret />
         </button>
+        <button type="button" className="danger-btn" onClick={() => setConfirmDelete(true)}>
+          Delete account
+        </button>
       </div>
       <BottomNav active="profile" />
       {allAvatars ? (
@@ -176,6 +183,39 @@ export function ProfileScreen() {
         </div>
       ) : null}
       {hands ? <HandRankings onClose={() => setHands(false)} /> : null}
+      {confirmDelete ? (
+        <div className="sheet" onClick={() => { if (!deleting) setConfirmDelete(false); }}>
+          <div className="sheet-card" onClick={(event) => event.stopPropagation()}>
+            <header>
+              <h2>Delete account</h2>
+              <button type="button" onClick={() => setConfirmDelete(false)} aria-label="Close">
+                ×
+              </button>
+            </header>
+            <p className="empty-note">This removes your name, chips, and friends. It cannot be undone.</p>
+            <button
+              type="button"
+              className="danger-btn"
+              disabled={deleting}
+              onClick={() => {
+                setDeleting(true);
+                void deleteAccount({ data: session() })
+                  .then(() => {
+                    clearLocalPlayer();
+                    window.location.assign("/");
+                  })
+                  .catch((err: unknown) => {
+                    setDeleting(false);
+                    setError(err instanceof Error ? err.message : "Could not delete the account");
+                    setConfirmDelete(false);
+                  });
+              }}
+            >
+              {deleting ? "Deleting…" : "Delete account"}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

@@ -4,13 +4,10 @@ import { blindsLabel, cityByCode, INVITE_TABLES } from "@/lib/poker/cities";
 import { savedAvatar, type AvatarId } from "@/lib/poker/format";
 import { blockFriend, deleteChat, friendById, sendMessage, thread, unfriend, type ChatMessage, type Friend } from "@/lib/poker/social";
 import { Portrait } from "./avatars";
+import { CityArt } from "./city-art";
 import { useLook } from "./ui";
 
-const TABLES = INVITE_TABLES.map((city) => ({
-  code: city.code,
-  name: city.name,
-  blinds: blindsLabel(city.sb, city.bb),
-}));
+const TABLES = INVITE_TABLES;
 
 export function DirectChat({ id }: { id: string }) {
   const navigate = useNavigate();
@@ -97,7 +94,6 @@ export function DirectChat({ id }: { id: string }) {
         value={text}
         onChange={setText}
         onGame={() => setPick(true)}
-        onSticker={() => setText((value) => `${value} 😛`)}
         onSend={() => {
           sendMessage(`direct:${friend.id}`, "you", text);
           setText("");
@@ -144,10 +140,8 @@ export function DirectChat({ id }: { id: string }) {
         <TablePicker
           onClose={() => setPick(false)}
           onPick={(code) => {
-            const table = TABLES.find((t) => t.code === code);
             sendMessage(`direct:${friend.id}`, "you", `${friend.name} invited you`, { kind: "invite", table: code });
             setPick(false);
-            if (table) void navigate({ to: "/table/$code", params: { code } });
           }}
         />
       ) : null}
@@ -165,13 +159,15 @@ export function TablePicker({ onClose, onPick }: { onClose: () => void; onPick: 
             ×
           </button>
         </header>
-        <div className="panel">
-          {TABLES.map((table) => (
-            <button key={table.code} type="button" onClick={() => onPick(table.code)}>
-              <span className="icon-bubble">♠</span>
+        <div className="pick-list">
+          {TABLES.map((city) => (
+            <button key={city.code} type="button" className="pick-row" style={{ background: city.gradient }} onClick={() => onPick(city.code)}>
+              <CityArt code={city.code} />
               <span>
-                {table.name}
-                <i>{table.blinds}</i>
+                {city.name}
+                <i>
+                  {blindsLabel(city.sb, city.bb)} · Buy-in {city.buyIn.toLocaleString("en-US")}
+                </i>
               </span>
             </button>
           ))}
@@ -221,14 +217,12 @@ export function Composer({
   value,
   onChange,
   onGame,
-  onSticker,
   onSend,
 }: {
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
   onGame: () => void;
-  onSticker: () => void;
   onSend: () => void;
 }) {
   return (
@@ -243,9 +237,6 @@ export function Composer({
         <Spade />
       </button>
       <input aria-label="Message" placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} />
-      <button type="button" aria-label="Stickers" onClick={onSticker}>
-        <Sticker />
-      </button>
       <button type="submit" aria-label="Send">
         <Send />
       </button>
@@ -286,13 +277,6 @@ function Spade() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="#cfcbc2" aria-hidden="true">
       <path d="M12 2.5c-2.2 3.1-6.5 5.4-6.5 9.2 0 2.6 2.1 4.6 4.7 4.6.7 0 1.4-.1 2-.4-.4 1.6-1.6 2.9-3.2 3.6l1.2 2.1h3.6l1.2-2.1c-1.6-.7-2.8-2-3.2-3.6.6.3 1.3.4 2 .4 2.6 0 4.7-2 4.7-4.6C18.5 7.9 14.2 5.6 12 2.5z" />
-    </svg>
-  );
-}
-function Sticker() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#cfcbc2" strokeWidth="1.6" aria-hidden="true">
-      <path d="M4 4h16v10l-6 6H4zM14 20v-6h6" />
     </svg>
   );
 }

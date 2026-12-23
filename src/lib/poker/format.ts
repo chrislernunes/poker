@@ -196,3 +196,20 @@ export function saveAvatar(id: AvatarId) {
   writeStore(AVATAR, id);
   if (typeof window !== "undefined") window.dispatchEvent(new Event("poker-look"));
 }
+
+export function clearLocalPlayer() {
+  memoryToken = "";
+  memoryName = "";
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(NAME);
+    localStorage.removeItem(CHIPS);
+    localStorage.removeItem("poker.social.v2");
+  } catch {
+    /* private browsing */
+  }
+  if (typeof document !== "undefined") {
+    document.cookie = "poker_token=; Max-Age=0; Path=/; SameSite=Lax";
+    document.cookie = "poker_name=; Max-Age=0; Path=/; SameSite=Lax";
+  }
+}
