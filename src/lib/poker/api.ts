@@ -13,7 +13,7 @@ import {
   type Card,
   type Hand,
 } from "./engine";
-import { CITY_ORDER, CITIES } from "./cities";
+import { CITY_ORDER, CITIES, cityByCode } from "./cities";
 
 const TURN_MS = 20_000;
 const SHOW_MS = 5_200;
@@ -22,13 +22,20 @@ const START_BANKROLL = 1_000_000;
 const HOUSE_CAP = 6;
 const PRIVATE_BUY = 10_000;
 
-const BOTS = [
-  { id: "bot-vesper", token: "bot-vesper-house-0001", nickname: "Vesper" },
-  { id: "bot-nash", token: "bot-nash-house-000002", nickname: "Nash" },
-  { id: "bot-quinn", token: "bot-quinn-house-0003", nickname: "Quinn" },
-  { id: "bot-ivo", token: "bot-ivo-house-000004", nickname: "Ivo" },
-  { id: "bot-mara", token: "bot-mara-house-00005", nickname: "Mara" },
-] as const;
+const CPU_NAMES = ["Marcus", "Meera", "Sofia", "Zara", "Viktor", "Kenji", "Rafael", "Isla", "Noor", "Omar", "Lina", "Ravi"];
+
+const CPU_LETTER: Record<string, string> = {
+  paris: "p",
+  london: "l",
+  dubai: "d",
+  tokyo: "t",
+  mumbai: "m",
+  "new-york": "n",
+  "monte-carlo": "c",
+  "las-vegas": "v",
+  singapore: "s",
+  macau: "u",
+};
 
 export type LobbyTable = {
   code: string;
@@ -730,7 +737,6 @@ async function seatHuman(sql: Sql, player: Player, room: Room, wantedSeat: numbe
       }
     }
   }
-  if ((await seatedCount(sql)) >= HOUSE_CAP) fail("Six players is the house limit");
   if (player.bankroll < room.buy_in) fail(`Buy-in is ${room.buy_in.toLocaleString("en-US")}`);
   const open = await loadSeats(sql, room.id);
   const wanted =
@@ -753,38 +759,44 @@ async function seatHuman(sql: Sql, player: Player, room: Room, wantedSeat: numbe
   if (took.length === 0) fail("That seat was just taken");
 }
 
+async function seatFreshBot(sql: Sql, room: Room, seatIndex: number, nickname: string) {
+  const bare = room.id.replace(/[^a-z0-9]/gi, "").slice(0, 24);
+  const id = `b${bare}${seatIndex}`;
+  const token = `t${bare}${seatIndex}botseat01`;
+  await sql`
+    insert into poker_players (id, token, nickname, bankroll, is_bot)
+    values (${id}, ${token}, ${nickname}, ${room.buy_in * 40}, true)
+    on conflict (id) do update set
+      is_bot = true,
+      nickname = excluded.nickname,
+      bankroll = greatest(poker_players.bankroll, ${room.buy_in * 20})
+  `;
+  const already = await sql`select room_id from poker_seats where player_id = ${id}`;
+  if (already.length > 0) return;
+  const paid = await sql`
+    update poker_players set bankroll = bankroll - ${room.buy_in}
+    where id = ${id} and bankroll >= ${room.buy_in}
+    returning id
+  `;
+  if (paid.length === 0) return;
+  const took = await sql`
+    update poker_seats
+    set player_id = ${id}, stack = ${room.buy_in}, sitting_out = false, leaving = false
+    where room_id = ${room.id} and seat_index = ${seatIndex} and player_id is null
+    returning seat_index
+  `;
+  if (took.length === 0) {
+    await sql`update poker_players set bankroll = bankroll + ${room.buy_in} where id = ${id}`;
+  }
+}
+
 async function seatOneBot(sql: Sql, room: Room) {
-  if ((await seatedCount(sql)) >= HOUSE_CAP) fail("Six players is the house limit");
   const humans = await humanCount(sql, room.id);
   if (humans < 1) fail("Sit down before adding a computer");
   const open = await loadSeats(sql, room.id);
   const seat = open.find((s) => !s.player_id);
   if (!seat) fail("The table is full");
-  const taken = await sql<{ player_id: string }>`select player_id from poker_seats where player_id is not null`;
-  const used = new Set(taken.map((row) => row.player_id));
-  const bot = BOTS.find((candidate) => !used.has(candidate.id));
-  if (!bot) fail("No computer is free");
-  await sql`
-    insert into poker_players (id, token, nickname, bankroll, is_bot)
-    values (${bot.id}, ${bot.token}, ${bot.nickname}, 5000000, true)
-    on conflict (id) do update set
-      nickname = excluded.nickname,
-      is_bot = true,
-      bankroll = greatest(poker_players.bankroll, 5000000)
-  `;
-  const paid = await sql`
-    update poker_players set bankroll = bankroll - ${room.buy_in}
-    where id = ${bot.id} and bankroll >= ${room.buy_in}
-    returning id
-  `;
-  if (paid.length === 0) fail("The computer is tapped out");
-  const took = await sql<{ seat_index: number }>`
-    update poker_seats
-    set player_id = ${bot.id}, stack = ${room.buy_in}, sitting_out = false, leaving = false
-    where room_id = ${room.id} and seat_index = ${seat.seat_index} and player_id is null
-    returning seat_index
-  `;
-  if (took.length === 0) fail("That seat was just taken");
+  await seatFreshBot(sql, room, seat.seat_index, CPU_NAMES[seat.seat_index % CPU_NAMES.length] ?? "Nash");
 }
 
 function nextButton(seats: number[], prev: number | null): number {
@@ -1233,6 +1245,65 @@ export const deleteAccount = createServerFn({ method: "POST" })
     });
   });
 
+export const joinComputer = createServerFn({ method: "POST" })
+  .validator((data: { token?: string; city?: string; nickname?: string } | undefined) => ({
+    token: cleanToken(data?.token),
+    city: cleanCode(data?.city),
+    nickname: cleanName(data?.nickname),
+  }))
+  .handler(async ({ data }): Promise<{ code: string }> => {
+    return locked(async (sql) => {
+      await lockHouse(sql);
+      const city = cityByCode(data.city);
+      if (!city) fail("Unknown table");
+      const player = await ensure(sql, data.token, data.nickname);
+      const code = `${CPU_LETTER[city.code] ?? "x"}${player.id.replace(/-/g, "").toLowerCase().slice(0, 12)}`;
+      await sql`
+        insert into poker_rooms (id, code, name, small_blind, big_blind, buy_in, max_seats, is_private, listed)
+        values (${code}, ${code}, ${city.name}, ${city.sb}, ${city.bb}, ${city.buyIn}, ${city.max}, true, false)
+        on conflict (code) do update set
+          name = excluded.name,
+          small_blind = excluded.small_blind,
+          big_blind = excluded.big_blind,
+          buy_in = excluded.buy_in,
+          max_seats = excluded.max_seats,
+          is_private = true,
+          listed = false
+      `;
+      for (let seat = 0; seat < city.max; seat += 1) {
+        await sql`
+          insert into poker_seats (room_id, seat_index, stack)
+          values (${code}, ${seat}, 0)
+          on conflict (room_id, seat_index) do nothing
+        `;
+      }
+      const room = await roomByCode(sql, code);
+      const seated = await loadSeats(sql, room.id);
+      const mine = seated.some((seat) => seat.player_id === player.id);
+      if (!mine && !seated.some((seat) => !seat.player_id)) {
+        const bot = seated.find((seat) => seat.is_bot && seat.player_id);
+        if (bot?.player_id) {
+          await sql`
+            update poker_seats
+            set player_id = null, stack = 0, sitting_out = false, leaving = false
+            where room_id = ${room.id} and seat_index = ${bot.seat_index} and player_id = ${bot.player_id}
+          `;
+          if (bot.stack > 0) {
+            await sql`update poker_players set bankroll = bankroll + ${bot.stack} where id = ${bot.player_id}`;
+          }
+        }
+      }
+      await seatHuman(sql, player, room, null);
+      const open = await loadSeats(sql, room.id);
+      for (const seat of open) {
+        if (seat.player_id) continue;
+        await seatFreshBot(sql, room, seat.seat_index, CPU_NAMES[seat.seat_index % CPU_NAMES.length] ?? "Nash");
+      }
+      await progress(sql, room.id);
+      return { code };
+    });
+  });
+
 export const joinTable = createServerFn({ method: "POST" })
   .validator((data: { token?: string; code?: string; nickname?: string; seat?: number } | undefined) => {
     const seat = data?.seat;
@@ -1450,7 +1521,6 @@ export const createPrivate = createServerFn({ method: "POST" })
       if (player.bankroll < PRIVATE_BUY) fail(`You need ${PRIVATE_BUY.toLocaleString("en-US")} chips to open a table`);
       const elsewhere = await sql`select room_id from poker_seats where player_id = ${player.id}`;
       if (elsewhere.length > 0) fail("Leave your current table first");
-      if ((await seatedCount(sql)) >= HOUSE_CAP) fail("Six players is the house limit");
       const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
       let code = "";
       for (let attempt = 0; attempt < 6; attempt += 1) {

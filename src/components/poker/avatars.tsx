@@ -75,6 +75,7 @@ export function Portrait({
       draggable={false}
       aria-label={`${LABEL[id]} portrait`}
       className={ring ? "portrait ring" : "portrait"}
+      style={{ width: size, height: size }}
     />
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { fetchLobby, joinTable, type LobbyView } from "@/lib/poker/api";
+import { fetchLobby, joinComputer, type LobbyView } from "@/lib/poker/api";
 import { CITIES } from "@/lib/poker/cities";
 import { fmt, cachedChips, savedName, saveChips, saveName, session, tidyName } from "@/lib/poker/format";
 import { Portrait } from "./avatars";
@@ -62,10 +62,10 @@ export function LobbyScreen() {
     setError("");
     setJoining(true);
     try {
-      await joinTable({ data: { ...session(), code: target, nickname: clean } });
+      const { code } = await joinComputer({ data: { ...session(), city: target, nickname: clean } });
       saveName(clean);
       setPending(null);
-      await navigate({ to: "/table/$code", params: { code: target.toLowerCase() } });
+      await navigate({ to: "/table/$code", params: { code } });
     } catch (err) {
       setNameError(err instanceof Error ? err.message : "Could not join");
       setPending({ code: target });
@@ -84,7 +84,6 @@ export function LobbyScreen() {
     setPending({ code });
   };
 
-  const live = new Map((view?.tables ?? []).map((table) => [table.code, table]));
   const name = view?.nickname || (ready ? savedName() : "");
 
   return (
@@ -102,14 +101,7 @@ export function LobbyScreen() {
       <div className="city-list">
         {error ? <p className="flash">{error}</p> : null}
         {CITIES.map((city) => {
-          const row = live.get(city.code);
-          const seated = row?.seated ?? 0;
-          const max = row?.max ?? city.max;
-          const seats = city.practice
-            ? "Practice, heads-up"
-            : seated > 0
-              ? `${seated} of ${max} seated`
-              : `${max} seats open`;
+          const seats = city.practice ? "Practice, heads-up" : `${city.max} seats open`;
           return (
             <article key={city.code} className={city.tall ? "city-card tall" : "city-card"} style={{ background: city.gradient }}>
               <CityArt code={city.code} tall={city.tall} />
