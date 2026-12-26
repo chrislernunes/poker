@@ -1,7 +1,49 @@
-# Poker
+<div align="center">
 
-Private no-limit Texas Hold'em. Black and gold, playable from a phone. No install.
+# ♠ ♥ POKER ♣ ♦
 
-Open the site, wait out the splash, and sit with a nickname. Bankroll starts at 100,000. Three public tables: High Rollers (100,000), The Fifty (50,000), and The Ten (10,000). The room seats six players in total. Sit a computer from the lobby or the table if you are playing alone. A private table is a six-max 50/100 salon with a 10,000 buy-in and its own invite link.
+A mobile-first poker web app with city-themed tables, computer opponents and friends.
 
-Hole cards stay on the server until showdown. Stacks, bets, and history are the hands you actually play. Friends share a table when the deployment has `DATABASE_URL` (Postgres). Migrations in `migrations/` run on build when that variable is set.
+<img src="screenshots/loading.png" alt="Loading screen with a poker chip and two card backs" width="260">
+
+</div>
+
+## Features
+
+- **City tables.** Each city has its own colour, landmark, blinds and buy-in.
+- **Play the computer.** Choose between 1 and 5 opponents.
+- **Full betting controls.** Fold, call, ½ pot, ¾ pot, pot, all-in, a bet slider and chip buttons.
+- **Friends and groups.** Add friends by username, share a friend link and manage requests.
+- **Profile.** Pick an avatar, switch between dark and light, and open your history.
+- **Poker hands.** A built-in reference for hand rankings.
+
+## Screenshots
+
+| Lobby | Opponents | Table |
+|:---:|:---:|:---:|
+| <img src="screenshots/lobby.png" alt="Lobby with city table cards" width="240"> | <img src="screenshots/opponents.png" alt="Popup to choose the number of opponents" width="240"> | <img src="screenshots/table.png" alt="Paris table during a hand" width="240"> |
+
+| People | Profile |
+|:---:|:---:|
+| <img src="screenshots/people.png" alt="Friends list" width="240"> | <img src="screenshots/profile.png" alt="Profile settings" width="240"> |
+
+## How to play
+
+1. Pick a city in the **Lobby** and tap **Join**.
+2. Choose how many computer opponents you want.
+3. Bet, call or fold when it's your turn.
+
+## Tables
+
+| City | Nickname | Blinds | Buy-in |
+|---|---|---:|---:|
+| Paris | The City of Light | 1,000 / 2,000 | 200,000 |
+| London | The Big Smoke | 750 / 1,500 | 150,000 |
+| Dubai | The City of Gold | 500 / 1,000 | 100,000 |
+| Tokyo | The Neon Capital | 250 / 500 | 50,000 |
+
+More cities are waiting further down the lobby.
+
+## Author
+
+**Chrisler Nunes** · [chrisler.xyz](https://chrisler.xyz) · [@chrislernunes](https://github.com/chrislernunes)
