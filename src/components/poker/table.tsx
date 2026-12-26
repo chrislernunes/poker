@@ -519,11 +519,12 @@ export function TableScreen({ code }: { code: string }) {
             ) : yourTurn && legal ? (
               <div className="act-row">
                 {legal.check ? (
-                  <button className="act ghost" onClick={() => actNow("check")}>Check</button>
+                  <button type="button" className="act ghost" onClick={() => actNow("check")}>Check</button>
                 ) : (
-                  <button className="act ghost" onClick={() => actNow("fold")}>Fold</button>
+                  <button type="button" className="act ghost" onClick={() => actNow("fold")}>Fold</button>
                 )}
                 <button
+                  type="button"
                   className="act cream"
                   onClick={() => {
                     const minTo = legal.minTo;

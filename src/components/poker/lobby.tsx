@@ -15,6 +15,7 @@ export function LobbyScreen() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState<null | { code: string; opponents: number }>(null);
   const [pick, setPick] = useState<null | { code: string }>(null);
+  const [count, setCount] = useState(1);
   const [nameError, setNameError] = useState("");
   const [joining, setJoining] = useState(false);
   const [ready, setReady] = useState(false);
@@ -78,6 +79,7 @@ export function LobbyScreen() {
 
   const ask = (code: string) => {
     setNameError("");
+    setCount(1);
     setPick({ code });
   };
 
@@ -139,22 +141,26 @@ export function LobbyScreen() {
       <BottomNav active="lobby" />
       {pick && !pending ? (
         <div className="sheet" onClick={() => { if (!joining) setPick(null); }}>
-          <div className="sheet-card" onClick={(event) => event.stopPropagation()}>
+          <div className="sheet-card opp-sheet" onClick={(event) => event.stopPropagation()}>
             <header>
-              <h2>Opponents</h2>
+              <div>
+                <h2>Opponents</h2>
+                <p>{CITIES.find((city) => city.code === pick.code)?.name} · {fmt(CITIES.find((city) => city.code === pick.code)?.sb ?? 0)} / {fmt(CITIES.find((city) => city.code === pick.code)?.bb ?? 0)}</p>
+              </div>
               <button type="button" onClick={() => setPick(null)} aria-label="Close">
                 ×
               </button>
             </header>
-            <p className="pick-note">How many computers do you want at this table?</p>
-            <div className="count-list">
-              {Array.from({ length: Math.max(1, (CITIES.find((city) => city.code === pick.code)?.max ?? 2) - 1) }, (_, index) => index + 1).map((count) => (
-                <button key={count} type="button" onClick={() => choose(count)} disabled={joining}>
-                  <b>{count === 1 ? "1 vs 1" : `${count} opponents`}</b>
-                  <span>{count === 1 ? "You and one computer" : `You and ${count} computers`}</span>
+            <div className="opp-pips">
+              {Array.from({ length: Math.max(1, (CITIES.find((city) => city.code === pick.code)?.max ?? 2) - 1) }, (_, index) => index + 1).map((n) => (
+                <button key={n} type="button" className={n === count ? "on" : ""} aria-pressed={n === count} onClick={() => setCount(n)}>
+                  {n}
                 </button>
               ))}
             </div>
+            <button type="button" className="join-gold" disabled={joining} onClick={() => choose(count)}>
+              {joining ? "Joining" : "Join table"}
+            </button>
           </div>
         </div>
       ) : null}

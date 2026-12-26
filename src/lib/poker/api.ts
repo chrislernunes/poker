@@ -19,7 +19,7 @@ const TURN_MS = 20_000;
 const BOT_THINK_MS = 2_200;
 const SHOW_MS = 5_200;
 const FOLD_MS = 2_600;
-const START_BANKROLL = 1_000_000;
+const START_BANKROLL = 250_000;
 const HOUSE_CAP = 6;
 const PRIVATE_BUY = 10_000;
 
@@ -264,6 +264,10 @@ async function ensure(sql: Sql, token: string, nickname: string | null): Promise
   `;
   const row = rows[0];
   if (!row) fail("Could not open a seat");
+  if (num(row.bankroll) === 1_000_000) {
+    await sql`update poker_players set bankroll = ${START_BANKROLL} where id = ${row.id} and bankroll = 1000000`;
+    row.bankroll = START_BANKROLL;
+  }
   return { ...row, bankroll: num(row.bankroll) };
 }
 

@@ -35,7 +35,7 @@ export const CITIES: City[] = [
   { code: "monte-carlo", name: "Monte Carlo", tagline: "Jewel of the Riviera", sb: 500, bb: 1000, buyIn: 100000, max: 6, tall: false, practice: false, gradient: "linear-gradient(160deg,#8a2034 0%,#2c0810 100%)", cta: "Join" },
   { code: "las-vegas", name: "Las Vegas", tagline: "Sin City", sb: 250, bb: 500, buyIn: 50000, max: 6, tall: false, practice: false, gradient: "linear-gradient(160deg,#163e8c 0%,#081228 100%)", cta: "Join" },
   { code: "singapore", name: "Singapore", tagline: "The Lion City", sb: 50, bb: 100, buyIn: 10000, max: 6, tall: false, practice: false, gradient: "linear-gradient(160deg,#146844 0%,#041c14 100%)", cta: "Join" },
-  { code: "macau", name: "Macau", tagline: "vs Computer", sb: 10, bb: 20, buyIn: 1000, max: 2, tall: false, practice: true, gradient: "linear-gradient(160deg,#542880 0%,#180a30 100%)", cta: "Play" },
+  { code: "macau", name: "Macau", tagline: "The Las Vegas of the East", sb: 10, bb: 20, buyIn: 1000, max: 2, tall: false, practice: true, gradient: "linear-gradient(160deg,#542880 0%,#180a30 100%)", cta: "Play" },
 ];
 
 export const CITY_ORDER = CITIES.map((city) => city.code);

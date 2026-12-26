@@ -3958,15 +3958,72 @@ html { zoom: 0.9; }
   font-weight: 600;
   justify-content: flex-end;
 }
+.opp-sheet { background: #141414; padding: 22px 20px 28px; }
+.opp-sheet header { align-items: flex-start; }
+.opp-sheet h2 {
+  font-family: "Cormorant Garamond", serif;
+  font-weight: 500;
+  font-size: 40px;
+  letter-spacing: -0.02em;
+}
+.opp-sheet header p {
+  margin: 2px 0 0;
+  color: #aeaeb2;
+  font: 400 16px Inter, sans-serif;
+}
+.opp-pips {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 28px 0 26px;
+}
+.opp-pips button {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1.5px solid #8e8e93;
+  background: transparent;
+  color: #f4efe2;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 28px;
+  font-weight: 500;
+}
+.opp-pips button.on {
+  background: #f6f1e6;
+  color: #1a140c;
+  border-color: #f6f1e6;
+}
+.join-gold {
+  width: 100%;
+  height: 54px;
+  border: 0;
+  border-radius: 27px;
+  background: #e6d3a4;
+  color: #1a140c;
+  font: 600 17px Inter, sans-serif;
+}
 .dock {
   position: absolute;
   left: 14px;
-  right: 14px;
   bottom: 12px;
-  z-index: 6;
+  width: 362px;
+  z-index: 8;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: stretch;
+  gap: 10px;
+}
+.dock .hero-line,
+.dock .size-row,
+.dock .slider-row,
+.dock .act-row,
+.dock .turn-read,
+.dock .turn-read.wide {
+  width: 100% !important;
+}
+.dock .act,
+.dock .size-btn {
+  width: 100% !important;
 }
 .dock .turn-read,
 .dock .turn-read.wide,
@@ -3981,7 +4038,6 @@ html { zoom: 0.9; }
   top: auto !important;
   left: auto !important;
   right: auto !important;
-  width: auto !important;
   transform: none !important;
 }
 .dock .turn-read,
