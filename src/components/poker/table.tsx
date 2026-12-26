@@ -438,118 +438,112 @@ export function TableScreen({ code }: { code: string }) {
               </span>
             </>
           ) : null}
-          <div className={yourTurn ? "turn-read" : "turn-read wide"}>
-            {yourTurn ? `Your turn · ${view.hand?.handName || "Act"}` : waitLine(view)}
-          </div>
-          {hero ? (
-            <div className="hero-id">
-              <Portrait id={look.avatar} size={44} />
-              <span>
-                {view.you.nickname || "You"}
-                <b>{fmt(view.you.stack)}</b>
-              </span>
+          <div className="dock">
+            <div className={yourTurn ? "turn-read" : "turn-read wide"}>
+              {yourTurn ? `Your turn · ${view.hand?.handName || "Act"}` : waitLine(view)}
             </div>
-          ) : null}
-
-          {yourTurn && legal && sizing && legal.minTo != null ? (
-            <div className="raise-bar">
-              <div className="chip-row">
-                {[
-                  { n: view.bb * 10, tone: "gold" },
-                  { n: view.bb * 5, tone: "purple" },
-                  { n: view.bb, tone: "black" },
-                  { n: Math.max(view.sb, Math.round(view.bb / 2)), tone: "green" },
-                ].map((chip) => (
-                  <button
-                    key={chip.tone}
-                    type="button"
-                    className={`chip-btn ${chip.tone}`}
-                    onClick={() => {
+            {hero ? (
+              <div className="hero-line">
+                <div className="hero-id">
+                  <Portrait id={look.avatar} size={44} />
+                  <span>
+                    {view.you.nickname || "You"}
+                    <b>{fmt(view.you.stack)}</b>
+                  </span>
+                </div>
+                {yourTurn && legal?.minTo != null ? (
+                  <div className="chip-row">
+                    {[
+                      { n: view.bb * 10, tone: "gold" },
+                      { n: view.bb * 5, tone: "purple" },
+                      { n: view.bb, tone: "black" },
+                      { n: Math.max(view.sb, Math.round(view.bb / 2)), tone: "green" },
+                    ].map((chip) => (
+                      <button
+                        key={chip.tone}
+                        type="button"
+                        className={`chip-btn ${chip.tone}`}
+                        onClick={() => {
+                          setSized(true);
+                          setRaiseTo(Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, Math.round(chip.n))));
+                        }}
+                      >
+                        {fmt(Math.round(chip.n))}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {yourTurn && legal?.minTo != null ? (
+              <>
+                <div className="size-row">
+                  <button type="button" className="size-btn" onClick={() => chooseSize(0.5)}>½ pot</button>
+                  <button type="button" className="size-btn" onClick={() => chooseSize(0.75)}>¾ pot</button>
+                  <button type="button" className="size-btn" onClick={() => chooseSize(1)}>Pot</button>
+                  <button type="button" className="size-btn" onClick={() => chooseSize(null)}>All-in</button>
+                </div>
+                <div className="slider-row">
+                  <input
+                    className="bet-range"
+                    type="range"
+                    min={legal.minTo}
+                    max={legal.maxTo}
+                    value={Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo))}
+                    aria-label="Bet size"
+                    onChange={(event) => {
                       setSized(true);
-                      setRaiseTo(Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, Math.round(chip.n))));
+                      setRaiseTo(Number(event.target.value));
                     }}
-                  >
-                    {fmt(Math.round(chip.n))}
-                  </button>
-                ))}
-              </div>
-              <div className="size-row">
-                <button type="button" className="size-btn" onClick={() => chooseSize(0.5)}>½ pot</button>
-                <button type="button" className="size-btn" onClick={() => chooseSize(0.75)}>¾ pot</button>
-                <button type="button" className="size-btn" onClick={() => chooseSize(1)}>Pot</button>
-                <button type="button" className="size-btn" onClick={() => chooseSize(null)}>All-in</button>
-              </div>
-              <div className="slider-row">
-                <input
-                  className="bet-range"
-                  type="range"
-                  min={legal.minTo}
-                  max={legal.maxTo}
-                  value={Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo))}
-                  aria-label="Bet size"
-                  onChange={(event) => {
-                    setSized(true);
-                    setRaiseTo(Number(event.target.value));
-                  }}
-                />
-                <div className="bet-amt">{fmt(Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo)))}</div>
-              </div>
-            </div>
-          ) : null}
-
-          {heroSeat == null ? (
-            <button
-              className="act cream sit-wide"
-              onClick={() => {
-                const open = view.seats.find((seat) => seat.empty);
-                if (!open) return;
-                const known = savedName();
-                if (known) void sit(open.seat, known);
-                else {
-                  setNameError("");
-                  setAskSeat(open.seat);
-                }
-              }}
-            >
-              Sit down
-            </button>
-          ) : yourTurn && legal ? (
-            <div className="act-row">
-              <button className="act ghost" onClick={() => actNow("fold")} disabled={!legal.fold}>
-                Fold
-              </button>
+                  />
+                  <div className="bet-amt">{fmt(Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo)))}</div>
+                </div>
+              </>
+            ) : null}
+            {heroSeat == null ? (
               <button
-                className="act ghost"
+                className="act cream sit-wide"
                 onClick={() => {
-                  setSizing(false);
-                  if (legal.call > 0) actNow("call");
-                  else actNow("check");
-                }}
-              >
-                {legal.call > 0 ? `Call ${fmt(legal.call)}` : "Check"}
-              </button>
-              <button
-                className="act cream"
-                disabled={legal.minTo == null}
-                onClick={() => {
-                  const minTo = legal.minTo;
-                  if (minTo == null) return;
-                  if (!sizing) {
-                    setSizing(true);
-                    setSized(true);
-                    setRaiseTo(minTo);
-                    return;
+                  const open = view.seats.find((seat) => seat.empty);
+                  if (!open) return;
+                  const known = savedName();
+                  if (known) void sit(open.seat, known);
+                  else {
+                    setNameError("");
+                    setAskSeat(open.seat);
                   }
-                  actNow("raiseTo", Math.min(legal.maxTo, Math.max(minTo, raiseTo)));
-                  setSizing(false);
                 }}
               >
-                {sizing
-                  ? `${legal.call > 0 ? "Raise" : "Bet"} ${fmt(Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo)))}`
-                  : "Raise"}
+                Sit down
               </button>
-            </div>
-          ) : null}
+            ) : yourTurn && legal ? (
+              <div className="act-row">
+                {legal.check ? (
+                  <button className="act ghost" onClick={() => actNow("check")}>Check</button>
+                ) : (
+                  <button className="act ghost" onClick={() => actNow("fold")}>Fold</button>
+                )}
+                <button
+                  className="act cream"
+                  onClick={() => {
+                    const minTo = legal.minTo;
+                    if (minTo != null && (legal.call === 0 || sized)) {
+                      actNow("raiseTo", Math.min(legal.maxTo, Math.max(minTo, raiseTo)));
+                      return;
+                    }
+                    if (legal.call > 0) actNow("call");
+                    else if (legal.check) actNow("check");
+                  }}
+                >
+                  {legal.minTo != null && (legal.call === 0 || sized)
+                    ? `${legal.call > 0 ? "Raise" : "Bet"} ${fmt(Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo)))}`
+                    : legal.call >= view.you.stack
+                      ? "All-in"
+                      : `Call ${fmt(legal.call)}`}
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -601,8 +595,8 @@ function tableSkin(name: string): { felt: string; backA: string; backB: string; 
     London: { felt: "radial-gradient(circle at 50% 42%, #2a3140 0%, #141820 58%, #080a0e 100%)", backA: "#3a4c6e", backB: "#243044", angle: 135, art: "london" },
     Dubai: { felt: "radial-gradient(circle at 50% 42%, #8a5414 0%, #3a240c 58%, #140e06 100%)", backA: "#c4a15a", backB: "#8a6230", angle: 45, art: "dubai" },
     Tokyo: { felt: "radial-gradient(circle at 50% 42%, #8a2030 0%, #4a1018 58%, #1a080c 100%)", backA: "#9a2434", backB: "#5c1420", angle: 135, art: "tokyo" },
-    Mumbai: { felt: "radial-gradient(circle at 50% 42%, #0e5c60 0%, #08343a 58%, #041418 100%)", backA: "#147078", backB: "#0c4448", angle: 135, art: "mumbai" },
-    "New York": { felt: "radial-gradient(circle at 50% 42%, #1a3a78 0%, #0c1c40 58%, #060e20 100%)", backA: "#1e4a90", backB: "#122e60", angle: 135, art: "new-york" },
+    Mumbai: { felt: "radial-gradient(circle at 50% 40%, #1a6a66 0%, #0c3e42 56%, #061c22 100%)", backA: "#1c6e72", backB: "#0e4448", angle: 135, art: "mumbai" },
+    "New York": { felt: "radial-gradient(circle at 50% 40%, #1a3878 0%, #0c2048 58%, #060e22 100%)", backA: "#2456a0", backB: "#16326e", angle: 135, art: "new-york" },
   };
   return skins[name] ?? { felt: "radial-gradient(circle at 50% 42%, #243044 0%, #10141c 100%)", backA: "#3a4c6e", backB: "#243044", angle: 135, art: null };
 }
