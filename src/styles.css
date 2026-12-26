@@ -4322,7 +4322,7 @@ html { background: #000; }
 }
 .seat {
   position: absolute;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -4331,29 +4331,29 @@ html { background: #000; }
 }
 .seat-cards {
   display: flex;
-  gap: 4px;
-  margin-bottom: -6px;
+  gap: 2px;
+  margin-bottom: -4px;
   z-index: 2;
 }
 .seat-pill {
   position: relative;
-  width: 150px;
-  height: 46px;
-  padding: 0 12px 0 4px;
+  width: 108px;
+  height: 38px;
+  padding: 0 8px 0 3px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   border: 0;
-  border-radius: 23px;
-  background: rgba(18, 18, 20, 0.9);
+  border-radius: 19px;
+  background: rgba(18, 18, 20, 0.92);
   color: #f4efe2;
-  font: 600 13px Inter, sans-serif;
+  font: 600 12px Inter, sans-serif;
   z-index: 3;
 }
 .seat-pill.dim { opacity: 0.45; }
 .seat-pill .opp-mark {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   overflow: hidden;
   flex: none;
@@ -4420,28 +4420,30 @@ html { background: #000; }
 .felt-stage .street {
   position: absolute;
   left: 50%;
-  top: 40%;
-  width: 250px;
+  top: 34%;
+  width: 230px;
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(5, 46px);
+  grid-template-columns: repeat(5, 42px);
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   z-index: 4;
 }
 .felt-stage .street-card,
 .felt-stage .street-ghost {
   position: relative;
   display: block;
-  width: 46px;
-  height: 64px;
+  width: 42px;
+  height: 58px;
 }
 .felt-stage .street .pcard {
   position: relative;
-  width: 46px;
-  height: 64px;
+  width: 42px;
+  height: 58px;
   margin: 0;
 }
+.seat-pill .opp-copy { min-width: 0; line-height: 1.05; }
+.seat-pill .opp-copy b { font-size: 13px; }
 .seat .puck {
   position: absolute;
   left: -6px;
@@ -4454,11 +4456,12 @@ html { background: #000; }
 }
 .seat .seat-said {
   position: absolute;
-  left: calc(100% + 6px);
-  top: 58%;
-  margin: 0;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  margin-top: 2px;
   white-space: nowrap;
-  font: 500 12px Inter, sans-serif;
+  font: 500 11px Inter, sans-serif;
   color: #f4efe2;
 }
 .dock {

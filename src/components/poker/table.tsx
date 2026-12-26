@@ -66,28 +66,28 @@ function applyOptimistic(
 }
 
 const SPOTS: Record<number, { x: string; y: string }[]> = {
-  1: [{ x: "50%", y: "14%" }],
+  1: [{ x: "50%", y: "12%" }],
   2: [
-    { x: "22%", y: "26%" },
-    { x: "78%", y: "26%" },
+    { x: "8%", y: "46%" },
+    { x: "92%", y: "46%" },
   ],
   3: [
-    { x: "50%", y: "15%" },
-    { x: "20%", y: "30%" },
-    { x: "80%", y: "30%" },
+    { x: "50%", y: "10%" },
+    { x: "6%", y: "62%" },
+    { x: "94%", y: "62%" },
   ],
   4: [
-    { x: "22%", y: "22%" },
-    { x: "78%", y: "22%" },
-    { x: "20%", y: "38%" },
-    { x: "80%", y: "38%" },
+    { x: "16%", y: "12%" },
+    { x: "84%", y: "12%" },
+    { x: "4%", y: "68%" },
+    { x: "96%", y: "68%" },
   ],
   5: [
-    { x: "50%", y: "14%" },
-    { x: "16%", y: "26%" },
-    { x: "84%", y: "26%" },
-    { x: "16%", y: "40%" },
-    { x: "84%", y: "40%" },
+    { x: "50%", y: "8%" },
+    { x: "4%", y: "20%" },
+    { x: "96%", y: "20%" },
+    { x: "4%", y: "74%" },
+    { x: "96%", y: "74%" },
   ],
 };
 
@@ -364,7 +364,7 @@ export function TableScreen({ code }: { code: string }) {
             </div>
             {opponents.map((seat, index) => {
               const spot = spots[index] ?? spots[0]!;
-              const showCards = view.hand && !seat.folded && !seat.sittingOut && (index === 0 || index === opponents.length - 1);
+              const showCards = view.hand && !seat.folded && !seat.sittingOut && (opponents.length <= 2 || Number.parseFloat(spot.y) <= 16);
               const reveal = Boolean(seat.hole && showFaces);
               const said = saidWord(seat.lastAction);
               return (
@@ -377,7 +377,7 @@ export function TableScreen({ code }: { code: string }) {
                   ) : null}
                   <div className={seat.folded ? "seat-pill dim" : "seat-pill"}>
                     <span className="opp-mark">
-                      <Portrait id={portraitForName(seat.nickname)} size={40} ring={false} />
+                      <Portrait id={portraitForName(seat.nickname)} size={32} ring={false} />
                     </span>
                     <span className="opp-copy">
                       {seat.nickname}
