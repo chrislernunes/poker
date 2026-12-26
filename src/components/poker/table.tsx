@@ -389,12 +389,6 @@ export function TableScreen({ code }: { code: string }) {
                 </div>
               );
             })}
-            {hole ? (
-              <div className="my-cards">
-                <PlayingCard card={hole[0]} size="hero" rotate={-8} />
-                <PlayingCard card={hole[1]} size="hero" rotate={8} />
-              </div>
-            ) : null}
           </div>
           </div>
           <div className="dock">
@@ -405,10 +399,16 @@ export function TableScreen({ code }: { code: string }) {
               <div className="hero-line">
                 <div className="hero-id">
                   <Portrait id={look.avatar} size={44} />
-                  <span>
+                  <span className="hero-name">
                     {view.you.nickname || "You"}
                     <b>{fmt(view.you.stack)}</b>
                   </span>
+                  {hole ? (
+                    <span className="hero-holes">
+                      <PlayingCard card={hole[0]} size="hero" rotate={-8} />
+                      <PlayingCard card={hole[1]} size="hero" rotate={8} />
+                    </span>
+                  ) : null}
                 </div>
                 {yourTurn && legal?.minTo != null ? (
                   <div className="chip-row">
@@ -502,7 +502,16 @@ export function TableScreen({ code }: { code: string }) {
                       : `Call ${fmt(legal.call)}`}
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <div className="act-row">
+                <button type="button" className="act ghost" disabled>
+                  Fold
+                </button>
+                <button type="button" className="act cream" disabled>
+                  Call
+                </button>
+              </div>
+            )}
           </div>
         </div>
       {askSeat != null ? (

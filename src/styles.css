@@ -3664,16 +3664,17 @@ html { background: #000; }
 .count-list span { font: 400 12px Inter, sans-serif; color: #cfcbc2; }
 
 .tbl-top {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 8px;
-  height: 64px;
+  position: relative;
+  left: auto;
+  right: auto;
+  top: auto;
+  height: 56px;
+  flex: none;
   display: grid;
-  grid-template-columns: 48px 1fr 52px;
+  grid-template-columns: 48px 1fr 36px;
   align-items: center;
   padding: 0 14px;
-  z-index: 6;
+  z-index: 8;
 }
 .tbl-blinds { text-align: center; }
 .tbl-blinds strong {
@@ -3918,8 +3919,8 @@ html { background: #000; }
   z-index: 5;
   color: #f6f1e6;
 }
-.hero-id span { font: 600 14px Inter, sans-serif; line-height: 1.05; }
-.hero-id b {
+.hero-id .hero-name { font: 600 14px Inter, sans-serif; line-height: 1.05; }
+.hero-id .hero-name b {
   display: block;
   font-family: "Cormorant Garamond", serif;
   font-size: 22px;
@@ -4082,7 +4083,21 @@ html { background: #000; }
   justify-content: space-between;
   gap: 8px;
 }
-.dock .hero-id { gap: 8px; }
+.dock .hero-id { gap: 8px; min-width: 0; }
+.hero-holes {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-left: 4px;
+}
+.hero-holes .pcard {
+  width: 40px;
+  height: 56px;
+}
+.hero-holes .pcard.hero b { font-size: 18px; }
+.hero-holes .pcard.hero span { font-size: 16px; }
+.hero-holes .pcard:first-child { margin-right: -16px; }
+.dock .act:disabled { opacity: 0.4; }
 .dock .chip-row { gap: 8px; }
 .dock .chip-btn { width: 52px; height: 52px; }
 .dock .size-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -4227,8 +4242,9 @@ html { background: #000; }
 
 .felt-stage {
   position: relative;
-  width: min(86vw, 400px, 50dvh);
-  aspect-ratio: 1;
+  width: min(74vw, 320px);
+  height: min(74vw, 320px);
+  max-height: calc(100svh - 300px);
   margin: 0 auto;
   flex: none;
 }
@@ -4392,12 +4408,12 @@ html { background: #000; }
   display: flex;
   align-items: center;
   justify-content: center;
-  container-type: size;
 }
 .felt-stage {
   position: relative;
-  width: min(88cqmin, 360px);
-  height: min(88cqmin, 360px);
+  width: min(74vw, 320px);
+  height: min(74vw, 320px);
+  max-height: calc(100svh - 300px);
   margin: 0 auto;
   flex: none;
 }
