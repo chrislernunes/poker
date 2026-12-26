@@ -66,7 +66,7 @@ function applyOptimistic(
 }
 
 const SPOTS: Record<number, { x: string; y: string }[]> = {
-  1: [{ x: "50%", y: "20%" }],
+  1: [{ x: "50%", y: "6%" }],
   2: [
     { x: "22%", y: "26%" },
     { x: "78%", y: "26%" },
@@ -341,58 +341,57 @@ export function TableScreen({ code }: { code: string }) {
             </>
           ) : null}
 
-          <div className="felt-round" style={{ background: skin.felt }}>
-            {skin.art ? <CityArt code={skin.art} /> : null}
-          </div>
-
-          {view.hand ? <div className="pot-label">Pot {fmt(view.hand.pot)}</div> : null}
-          <div className="street">
-            {Array.from({ length: 5 }, (_, index) => {
-              const card = view.hand?.board[index];
-              return card ? (
-                <span key={card} className="street-card">
-                  <PlayingCard card={card} size="board" />
-                </span>
-              ) : (
-                <span key={`empty-${index}`} className="street-ghost" />
+          <div className="felt-stage">
+            <div className="felt-round" style={{ background: skin.felt }}>
+              {skin.art ? <CityArt code={skin.art} /> : null}
+            </div>
+            {view.hand ? <div className="pot-label">Pot {fmt(view.hand.pot)}</div> : null}
+            <div className="street">
+              {Array.from({ length: 5 }, (_, index) => {
+                const card = view.hand?.board[index];
+                return card ? (
+                  <span key={card} className="street-card">
+                    <PlayingCard card={card} size="board" />
+                  </span>
+                ) : (
+                  <span key={`empty-${index}`} className="street-ghost" />
+                );
+              })}
+            </div>
+            {opponents.map((seat, index) => {
+              const spot = spots[index] ?? spots[0]!;
+              const showCards = view.hand && !seat.folded && !seat.sittingOut && (index === 0 || index === opponents.length - 1);
+              const reveal = Boolean(seat.hole && showFaces);
+              const said = saidWord(seat.lastAction);
+              return (
+                <div key={seat.seat} className="seat" style={{ left: spot.x, top: spot.y }}>
+                  {showCards ? (
+                    <div className="seat-cards">
+                      <PlayingCard size="hole" back={!reveal} card={reveal ? seat.hole?.[0] : undefined} rotate={-8} />
+                      <PlayingCard size="hole" back={!reveal} card={reveal ? seat.hole?.[1] : undefined} rotate={8} />
+                    </div>
+                  ) : null}
+                  <div className={seat.folded ? "seat-pill dim" : "seat-pill"}>
+                    <span className="opp-mark">
+                      <Portrait id={portraitForName(seat.nickname)} size={40} ring={false} />
+                    </span>
+                    <span className="opp-copy">
+                      {seat.nickname}
+                      <b>{fmt(seat.stack)}</b>
+                    </span>
+                  </div>
+                  {seat.isDealer ? <span className="puck">D</span> : null}
+                  {said ? <span className="seat-said">{said}</span> : null}
+                </div>
               );
             })}
-          </div>
-
-          {opponents.map((seat, index) => {
-            const spot = spots[index] ?? spots[0]!;
-            const showCards = view.hand && !seat.folded && !seat.sittingOut && (index === 0 || index === opponents.length - 1);
-            const reveal = Boolean(seat.hole && showFaces);
-            const said = saidWord(seat.lastAction);
-            return (
-              <div key={seat.seat} className="seat" style={{ left: spot.x, top: spot.y }}>
-                {showCards ? (
-                  <div className="seat-cards">
-                    <PlayingCard size="hole" back={!reveal} card={reveal ? seat.hole?.[0] : undefined} rotate={-8} />
-                    <PlayingCard size="hole" back={!reveal} card={reveal ? seat.hole?.[1] : undefined} rotate={8} />
-                  </div>
-                ) : null}
-                <div className={seat.folded ? "seat-pill dim" : "seat-pill"}>
-                  <span className="opp-mark">
-                    <Portrait id={portraitForName(seat.nickname)} size={40} ring={false} />
-                  </span>
-                  <span className="opp-copy">
-                    {seat.nickname}
-                    <b>{fmt(seat.stack)}</b>
-                  </span>
-                </div>
-                {seat.isDealer ? <span className="puck">D</span> : null}
-                {said ? <span className="seat-said">{said}</span> : null}
+            {hole ? (
+              <div className="my-cards">
+                <PlayingCard card={hole[0]} size="hero" rotate={-8} />
+                <PlayingCard card={hole[1]} size="hero" rotate={8} />
               </div>
-            );
-          })}
-
-          {hole ? (
-            <div className="my-cards">
-              <PlayingCard card={hole[0]} size="hero" rotate={-8} />
-              <PlayingCard card={hole[1]} size="hero" rotate={8} />
-            </div>
-          ) : null}
+            ) : null}
+          </div>
           <div className="dock">
             <div className={yourTurn ? "turn-read" : "turn-read wide"}>
               {yourTurn ? `Your turn · ${view.hand?.handName || "Act"}` : waitLine(view)}
