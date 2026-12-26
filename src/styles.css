@@ -3241,6 +3241,7 @@ html, body, .replica-body, .room-stack, .social-body, .thread, .sheet-card, .inv
   display: grid;
   place-items: center;
   overflow: hidden;
+  zoom: 1.1112;
 }
 .load-stage {
   width: 390px;
@@ -3257,85 +3258,92 @@ html, body, .replica-body, .room-stack, .social-body, .thread, .sheet-card, .inv
 .load-card {
   position: absolute;
   box-sizing: border-box;
-  top: 206px;
-  width: 112px;
-  height: 162px;
-  border-radius: 14px;
-  border: 1px solid #e3c98f;
+  top: 198px;
+  width: 124px;
+  height: 168px;
+  border-radius: 16px;
+  border: 2px solid #d9d9de;
 }
 .load-card.left {
-  left: 78px;
-  background: repeating-linear-gradient(45deg, #6e1424 0 6px, #85202f 6px 12px);
-  box-shadow: inset 0 0 0 6px #6e1424, inset 0 0 0 7px #e3c98f88, 0 18px 40px #000;
-  transform: rotate(-17deg);
+  left: 68px;
+  background: repeating-linear-gradient(-45deg, #7c1d30 0 6px, #9a2a40 6px 12px);
+  box-shadow: inset 0 0 0 7px #7c1d30;
+  transform: rotate(-16deg);
 }
 .load-card.right {
-  left: 200px;
-  background: repeating-linear-gradient(45deg, #14306b 0 6px, #1d418a 6px 12px);
-  box-shadow: inset 0 0 0 6px #14306b, inset 0 0 0 7px #e3c98f88, 0 18px 40px #000;
-  transform: rotate(17deg);
+  left: 198px;
+  background: repeating-linear-gradient(-45deg, #1c3f8c 0 6px, #2754b0 6px 12px);
+  box-shadow: inset 0 0 0 7px #1c3f8c;
+  transform: rotate(16deg);
 }
 .load-chip {
   position: absolute;
-  left: 105px;
-  top: 197px;
-  width: 180px;
-  height: 180px;
+  left: 107px;
+  top: 188px;
+  width: 176px;
+  height: 176px;
   border-radius: 50%;
-  box-shadow: 0 20px 50px #000;
+  overflow: hidden;
+  box-shadow: 0 16px 36px #000a;
 }
 .load-word {
   position: absolute;
   left: 0;
   width: 390px;
-  top: 430px;
+  top: 412px;
   text-align: center;
-  font-size: 58px;
+  font-size: 54px;
   line-height: 1;
-  letter-spacing: 18px;
-  padding-left: 18px;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: #f3efe6;
+  font-weight: 500;
 }
 .load-suits {
   position: absolute;
   left: 0;
   width: 390px;
-  top: 506px;
+  top: 492px;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 14px;
-  font-size: 16px;
-  color: #e3c98f;
+  gap: 12px;
+  font-size: 13px;
+  color: #f4efe4;
+  font-style: normal;
 }
+.load-suits b { font-weight: 500; font-style: normal; }
+.load-suits b.red { color: #e23b48; }
 .load-suits span {
-  width: 56px;
+  width: 48px;
   height: 1px;
-  background: #e3c98f;
+  background: #8d8d92;
 }
 .load-poise {
   position: absolute;
   left: 0;
   width: 390px;
-  top: 544px;
+  top: 534px;
   text-align: center;
   font-size: 22px;
   font-style: italic;
-  color: #c9c5bb;
+  font-weight: 500;
+  color: #b9b6b0;
 }
 .deck-track {
   position: absolute;
   left: 95px;
-  top: 722px;
+  top: 708px;
   width: 200px;
-  height: 3px;
+  height: 2px;
   border-radius: 2px;
-  background: #26231d;
+  background: #3a3a3e;
   overflow: hidden;
 }
 .deck-bar {
   height: 100%;
-  width: 45%;
-  background: #e3c98f;
+  width: 46%;
+  background: #e6e6e8;
   animation: shuffle 2.4s ease-in-out infinite;
 }
 @keyframes shuffle {
@@ -3346,10 +3354,10 @@ html, body, .replica-body, .room-stack, .social-body, .thread, .sheet-card, .inv
   position: absolute;
   left: 0;
   width: 390px;
-  top: 744px;
+  top: 728px;
   text-align: center;
-  font: 400 12px Inter, sans-serif;
-  color: #9d978a;
+  font: 400 13px Inter, sans-serif;
+  color: #8e8e93;
 }
 @media (prefers-reduced-motion: reduce) {
   .deck-bar { animation: none; width: 45%; }
@@ -3381,25 +3389,26 @@ html, body, .replica-body, .room-stack, .social-body, .thread, .sheet-card, .inv
   color: #f4efe2;
 }
 .city-card.tall {
-  height: 212px;
-  padding: 20px;
+  height: 196px;
+  padding: 18px 18px 16px;
 }
 .city-art {
   position: absolute;
-  left: 156px;
-  bottom: 6px;
+  left: 46%;
+  bottom: 16px;
   width: 108px;
-  height: 70px;
-  opacity: 0.65;
+  height: 68px;
+  opacity: 0.92;
   pointer-events: none;
 }
 .city-card.tall .city-art {
   left: auto;
-  right: 16px;
-  top: 18px;
-  bottom: auto;
-  width: 92px;
-  height: 62px;
+  right: 6px;
+  top: auto;
+  bottom: 36px;
+  width: 196px;
+  height: 118px;
+  opacity: 0.95;
 }
 .city-top,
 .city-bot {
@@ -3449,11 +3458,13 @@ html, body, .replica-body, .room-stack, .social-body, .thread, .sheet-card, .inv
   height: 44px;
   border: 0;
   border-radius: 22px;
-  background: #e3c98f;
-  color: #11100d;
-  font: 600 14px Inter, sans-serif;
+  background: #e6d3a4;
+  color: #1a140c;
+  font: 600 15px Inter, sans-serif;
   flex: none;
   padding: 0;
+  position: relative;
+  z-index: 2;
 }
 .city-card.tall .city-join { width: 96px; }
 .city-join:active { transform: scale(0.97); }
