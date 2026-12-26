@@ -4289,17 +4289,14 @@ html { background: #000; }
   border: 1.5px dashed rgba(255, 255, 255, 0.55);
   box-sizing: border-box;
 }
-.felt-stage .pot-label {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 62%;
+.dock .pot-label {
+  position: static;
   text-align: center;
-  z-index: 4;
   color: #f6f1e6;
   font-family: "Cormorant Garamond", serif;
   font-weight: 600;
-  font-size: 26px;
+  font-size: 28px;
+  line-height: 1;
   pointer-events: none;
 }
 .felt-stage .seat { z-index: 6; }

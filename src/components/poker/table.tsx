@@ -349,7 +349,6 @@ export function TableScreen({ code }: { code: string }) {
             <div className="felt-round" style={{ background: skin.felt }}>
               {skin.art ? <CityArt code={skin.art} /> : null}
             </div>
-            {view.hand ? <div className="pot-label">Pot {fmt(view.hand.pot)}</div> : null}
             <div className="street">
               {Array.from({ length: 5 }, (_, index) => {
                 const card = view.hand?.board[index];
@@ -392,6 +391,7 @@ export function TableScreen({ code }: { code: string }) {
           </div>
           </div>
           <div className="dock">
+            {view.hand ? <div className="pot-label">Pot {fmt(view.hand.pot)}</div> : null}
             <div className={yourTurn ? "turn-read" : "turn-read wide"}>
               {yourTurn ? `Your turn · ${view.hand?.handName || "Act"}` : waitLine(view)}
             </div>
