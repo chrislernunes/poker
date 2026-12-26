@@ -4081,37 +4081,41 @@ html { background: #000; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
 }
 .dock .hero-id {
   display: flex;
   flex-direction: row;
-  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.hero-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  gap: 10px;
   min-width: 0;
 }
 .hero-holes {
   display: flex;
   flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
+  align-items: flex-end;
+  gap: 8px;
+  flex: none;
 }
-.hero-holes .pcard,
-.hero-holes .pcard.hero {
-  width: 44px;
-  height: 62px;
+.dock .hero-holes .pcard.hero {
+  width: 52px;
+  height: 74px;
+  border-radius: 8px;
   margin: 0;
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45);
 }
-.hero-holes .pcard:first-child { margin-right: 0; }
+.dock .hero-holes .pcard.hero b {
+  font-size: 22px;
+  line-height: 1;
+}
+.dock .hero-holes .pcard.hero span {
+  font-size: 18px;
+  line-height: 1;
+}
+.dock .chip-row {
+  width: 100%;
+  justify-content: space-between;
+}
 .id-card .id-name {
   display: inline-grid;
   grid-template-columns: auto auto;

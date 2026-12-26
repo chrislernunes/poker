@@ -396,22 +396,22 @@ export function TableScreen({ code }: { code: string }) {
               {yourTurn ? `Your turn · ${view.hand?.handName || "Act"}` : waitLine(view)}
             </div>
             {hero ? (
+              <>
               <div className="hero-line">
                 <div className="hero-id">
-                  <Portrait id={look.avatar} size={44} />
-                  <span className="hero-meta">
-                    <span className="hero-name">
-                      {view.you.nickname || "You"}
-                      <b>{fmt(view.you.stack)}</b>
-                    </span>
-                    {hole ? (
-                      <span className="hero-holes">
-                        <PlayingCard card={hole[0]} size="hero" />
-                        <PlayingCard card={hole[1]} size="hero" />
-                      </span>
-                    ) : null}
+                  <Portrait id={look.avatar} size={42} />
+                  <span className="hero-name">
+                    {view.you.nickname || "You"}
+                    <b>{fmt(view.you.stack)}</b>
                   </span>
                 </div>
+                {hole ? (
+                  <div className="hero-holes">
+                    <PlayingCard card={hole[0]} size="hero" />
+                    <PlayingCard card={hole[1]} size="hero" />
+                  </div>
+                ) : null}
+              </div>
                 {yourTurn && legal?.minTo != null ? (
                   <div className="chip-row">
                     {[
@@ -434,7 +434,7 @@ export function TableScreen({ code }: { code: string }) {
                     ))}
                   </div>
                 ) : null}
-              </div>
+              </>
             ) : null}
             {yourTurn && legal?.minTo != null ? (
               <>
