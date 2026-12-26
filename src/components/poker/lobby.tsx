@@ -13,7 +13,8 @@ export function LobbyScreen() {
   const [view, setView] = useState<LobbyView | null>(null);
   const [chips, setChips] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<null | { code: string }>(null);
+  const [pending, setPending] = useState<null | { code: string; opponents: number }>(null);
+  const [pick, setPick] = useState<null | { code: string }>(null);
   const [nameError, setNameError] = useState("");
   const [joining, setJoining] = useState(false);
   const [ready, setReady] = useState(false);
@@ -51,37 +52,45 @@ export function LobbyScreen() {
     };
   }, []);
 
-  const go = async (target: string, nickname: string) => {
+  const go = async (target: string, nickname: string, opponents: number) => {
     const clean = tidyName(nickname);
     if (!clean) {
       setNameError("Use 2–14 letters");
-      setPending({ code: target });
+      setPending({ code: target, opponents });
       return;
     }
     setNameError("");
     setError("");
     setJoining(true);
     try {
-      const { code } = await joinComputer({ data: { ...session(), city: target, nickname: clean } });
+      const { code } = await joinComputer({ data: { ...session(), city: target, nickname: clean, opponents } });
       saveName(clean);
       setPending(null);
+      setPick(null);
       await navigate({ to: "/table/$code", params: { code } });
     } catch (err) {
       setNameError(err instanceof Error ? err.message : "Could not join");
-      setPending({ code: target });
+      setPending({ code: target, opponents });
     } finally {
       setJoining(false);
     }
   };
 
   const ask = (code: string) => {
+    setNameError("");
+    setPick({ code });
+  };
+
+  const choose = (opponents: number) => {
+    const city = pick?.code;
+    if (!city) return;
     const name = savedName();
-    if (name) {
-      void go(code, name);
+    if (!name) {
+      setPending({ code: city, opponents });
       return;
     }
-    setNameError("");
-    setPending({ code });
+    setPick(null);
+    void go(city, name, opponents);
   };
 
   const name = view?.nickname || (ready ? savedName() : "");
@@ -101,7 +110,7 @@ export function LobbyScreen() {
       <div className="city-list">
         {error ? <p className="flash">{error}</p> : null}
         {CITIES.map((city) => {
-          const seats = city.practice ? "Practice, heads-up" : `${city.max} seats open`;
+          const seats = "Vs computer";
           return (
             <article key={city.code} className={city.tall ? "city-card tall" : "city-card"} style={{ background: city.gradient }}>
               <CityArt code={city.code} tall={city.tall} />
@@ -128,6 +137,27 @@ export function LobbyScreen() {
         })}
       </div>
       <BottomNav active="lobby" />
+      {pick && !pending ? (
+        <div className="sheet" onClick={() => { if (!joining) setPick(null); }}>
+          <div className="sheet-card" onClick={(event) => event.stopPropagation()}>
+            <header>
+              <h2>Opponents</h2>
+              <button type="button" onClick={() => setPick(null)} aria-label="Close">
+                ×
+              </button>
+            </header>
+            <p className="pick-note">How many computers do you want at this table?</p>
+            <div className="count-list">
+              {Array.from({ length: Math.max(1, (CITIES.find((city) => city.code === pick.code)?.max ?? 2) - 1) }, (_, index) => index + 1).map((count) => (
+                <button key={count} type="button" onClick={() => choose(count)} disabled={joining}>
+                  <b>{count === 1 ? "1 vs 1" : `${count} opponents`}</b>
+                  <span>{count === 1 ? "You and one computer" : `You and ${count} computers`}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
       {pending ? (
         <NameDialog
           initial={savedName()}
@@ -139,7 +169,7 @@ export function LobbyScreen() {
             if (!joining) setPending(null);
           }}
           onSubmit={(value) => {
-            void go(pending.code, value);
+            void go(pending.code, value, pending.opponents);
           }}
         />
       ) : null}

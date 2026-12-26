@@ -80,7 +80,7 @@ function applyOptimistic(
 }
 
 const BOXES: Record<number, { l: number; t: number }[]> = {
-  1: [{ l: 115, t: 54 }],
+  1: [{ l: 120, t: 92 }],
   2: [
     { l: 16, t: 148 },
     { l: 214, t: 148 },
@@ -127,6 +127,7 @@ export function TableScreen({ code }: { code: string }) {
   const [naming, setNaming] = useState(false);
   const [raiseTo, setRaiseTo] = useState(0);
   const [sized, setSized] = useState(false);
+  const [sizing, setSizing] = useState(false);
   const busy = useRef(false);
   const seen = useRef("");
 
@@ -171,6 +172,7 @@ export function TableScreen({ code }: { code: string }) {
     if (legal?.minTo == null) return;
     setRaiseTo(legal.minTo);
     setSized(false);
+    setSizing(false);
   }, [legal?.minTo, legal?.maxTo, view?.hand?.stage, view?.hand?.yourTurn]);
 
   const actNow = (kind: "fold" | "check" | "call" | "raiseTo", to?: number) => {
@@ -262,14 +264,6 @@ export function TableScreen({ code }: { code: string }) {
   const yourTurn = Boolean(view.hand?.yourTurn && legal);
   const hole = hero?.hole ?? null;
   const showFaces = view.hand?.stage === "showdown" || view.hand?.stage === "complete";
-  const raising = Boolean(yourTurn && legal?.minTo != null && (legal.call === 0 || sized));
-  const primaryLabel = !legal
-    ? ""
-    : raising
-      ? `${legal.call > 0 ? "Raise" : "Bet"} ${fmt(Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo)))}`
-      : legal.call >= view.you.stack
-        ? "All-in"
-        : `Call ${fmt(legal.call)}`;
 
   const chooseSize = (fraction: number | null) => {
     if (!legal?.minTo) return;
@@ -436,10 +430,10 @@ export function TableScreen({ code }: { code: string }) {
 
           {hole ? (
             <>
-              <span className="hero-slot" style={{ left: 78, top: 430 }}>
+              <span className="hero-slot" style={{ left: 92, top: 408 }}>
                 <PlayingCard card={hole[0]} size="hero" rotate={-8} />
               </span>
-              <span className="hero-slot" style={{ left: 168, top: 438 }}>
+              <span className="hero-slot" style={{ left: 176, top: 416 }}>
                 <PlayingCard card={hole[1]} size="hero" rotate={8} />
               </span>
             </>
@@ -457,14 +451,14 @@ export function TableScreen({ code }: { code: string }) {
             </div>
           ) : null}
 
-          {yourTurn && legal?.minTo != null ? (
-            <>
+          {yourTurn && legal && sizing && legal.minTo != null ? (
+            <div className="raise-bar">
               <div className="chip-row">
                 {[
                   { n: view.bb * 10, tone: "gold" },
                   { n: view.bb * 5, tone: "purple" },
                   { n: view.bb, tone: "black" },
-                  { n: view.bb / 2, tone: "green" },
+                  { n: Math.max(view.sb, Math.round(view.bb / 2)), tone: "green" },
                 ].map((chip) => (
                   <button
                     key={chip.tone}
@@ -479,32 +473,28 @@ export function TableScreen({ code }: { code: string }) {
                   </button>
                 ))}
               </div>
-              <button className="size-btn" style={{ left: 16 }} onClick={() => chooseSize(0.5)}>
-                ½ pot
-              </button>
-              <button className="size-btn" style={{ left: 110 }} onClick={() => chooseSize(0.75)}>
-                ¾ pot
-              </button>
-              <button className="size-btn" style={{ left: 204 }} onClick={() => chooseSize(1)}>
-                Pot
-              </button>
-              <button className="size-btn" style={{ left: 286 }} onClick={() => chooseSize(null)}>
-                All-in
-              </button>
-              <input
-                className="bet-range"
-                type="range"
-                min={legal.minTo}
-                max={legal.maxTo}
-                value={Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo))}
-                aria-label="Bet size"
-                onChange={(event) => {
-                  setSized(true);
-                  setRaiseTo(Number(event.target.value));
-                }}
-              />
-              <div className="bet-amt">{fmt(Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo)))}</div>
-            </>
+              <div className="size-row">
+                <button type="button" className="size-btn" onClick={() => chooseSize(0.5)}>½ pot</button>
+                <button type="button" className="size-btn" onClick={() => chooseSize(0.75)}>¾ pot</button>
+                <button type="button" className="size-btn" onClick={() => chooseSize(1)}>Pot</button>
+                <button type="button" className="size-btn" onClick={() => chooseSize(null)}>All-in</button>
+              </div>
+              <div className="slider-row">
+                <input
+                  className="bet-range"
+                  type="range"
+                  min={legal.minTo}
+                  max={legal.maxTo}
+                  value={Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo))}
+                  aria-label="Bet size"
+                  onChange={(event) => {
+                    setSized(true);
+                    setRaiseTo(Number(event.target.value));
+                  }}
+                />
+                <div className="bet-amt">{fmt(Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo)))}</div>
+              </div>
+            </div>
           ) : null}
 
           {heroSeat == null ? (
@@ -524,30 +514,41 @@ export function TableScreen({ code }: { code: string }) {
               Sit down
             </button>
           ) : yourTurn && legal ? (
-            <>
-              {legal.check ? (
-                <button className="act ghost" onClick={() => actNow("check")}>
-                  Check
-                </button>
-              ) : (
-                <button className="act ghost" onClick={() => actNow("fold")}>
-                  Fold
-                </button>
-              )}
+            <div className="act-row">
+              <button className="act ghost" onClick={() => actNow("fold")} disabled={!legal.fold}>
+                Fold
+              </button>
               <button
-                className="act cream"
+                className="act ghost"
                 onClick={() => {
-                  if (raising && legal.minTo != null) {
-                    actNow("raiseTo", Math.min(legal.maxTo, Math.max(legal.minTo, raiseTo)));
-                    return;
-                  }
+                  setSizing(false);
                   if (legal.call > 0) actNow("call");
-                  else if (legal.check) actNow("check");
+                  else actNow("check");
                 }}
               >
-                {legal.call === 0 && !raising ? "Check" : primaryLabel}
+                {legal.call > 0 ? `Call ${fmt(legal.call)}` : "Check"}
               </button>
-            </>
+              <button
+                className="act cream"
+                disabled={legal.minTo == null}
+                onClick={() => {
+                  const minTo = legal.minTo;
+                  if (minTo == null) return;
+                  if (!sizing) {
+                    setSizing(true);
+                    setSized(true);
+                    setRaiseTo(minTo);
+                    return;
+                  }
+                  actNow("raiseTo", Math.min(legal.maxTo, Math.max(minTo, raiseTo)));
+                  setSizing(false);
+                }}
+              >
+                {sizing
+                  ? `${legal.call > 0 ? "Raise" : "Bet"} ${fmt(Math.min(legal.maxTo, Math.max(legal.minTo ?? 0, raiseTo)))}`
+                  : "Raise"}
+              </button>
+            </div>
           ) : null}
         </div>
       </div>

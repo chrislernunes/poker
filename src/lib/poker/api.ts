@@ -16,6 +16,7 @@ import {
 import { CITY_ORDER, CITIES, cityByCode } from "./cities";
 
 const TURN_MS = 20_000;
+const BOT_THINK_MS = 2_200;
 const SHOW_MS = 5_200;
 const FOLD_MS = 2_600;
 const START_BANKROLL = 1_000_000;
@@ -686,6 +687,19 @@ async function progress(sql: Sql, roomId: string) {
     while (steps < 16 && !hand.settled && hand.toAct != null) {
       const actor = hand.seats.find((s) => s.seat === hand.toAct);
       const bot = actor ? botIds.has(actor.playerId) : false;
+      if (bot && steps === 0) {
+        const due = stamp(live.row.deadline);
+        const needsThink = due === 0 || due > Date.now() + 4_000;
+        if (needsThink || Date.now() < due) {
+          if (needsThink) {
+            await sql`
+              update poker_hands set deadline = ${new Date(Date.now() + BOT_THINK_MS).toISOString()}
+              where id = ${live.row.id}
+            `;
+          }
+          return;
+        }
+      }
       const timedOut =
         !moved && steps === 0 && stamp(live.row.deadline) > 0 && Date.now() >= stamp(live.row.deadline);
       if (!bot && !timedOut) break;
@@ -693,6 +707,7 @@ async function progress(sql: Sql, roomId: string) {
       if (!next.settled && next.toAct === hand.toAct && next.stage === hand.stage) break;
       hand = next;
       steps += 1;
+      if (bot) break;
     }
     if (steps === 0) {
       if (stamp(live.row.deadline) === 0 && hand.toAct != null) {
@@ -704,6 +719,15 @@ async function progress(sql: Sql, roomId: string) {
       return;
     }
     await persist(sql, live.row.id, hand);
+    if (!hand.settled && hand.toAct != null) {
+      const nextActor = hand.seats.find((seat) => seat.seat === hand.toAct);
+      if (nextActor && botIds.has(nextActor.playerId)) {
+        await sql`
+          update poker_hands set deadline = ${new Date(Date.now() + BOT_THINK_MS).toISOString()}
+          where id = ${live.row.id}
+        `;
+      }
+    }
     if (!hand.settled) return;
   }
 }
@@ -1246,21 +1270,24 @@ export const deleteAccount = createServerFn({ method: "POST" })
   });
 
 export const joinComputer = createServerFn({ method: "POST" })
-  .validator((data: { token?: string; city?: string; nickname?: string } | undefined) => ({
+  .validator((data: { token?: string; city?: string; nickname?: string; opponents?: number } | undefined) => ({
     token: cleanToken(data?.token),
     city: cleanCode(data?.city),
     nickname: cleanName(data?.nickname),
+    opponents: Number.isInteger(data?.opponents) ? Number(data?.opponents) : 1,
   }))
   .handler(async ({ data }): Promise<{ code: string }> => {
     return locked(async (sql) => {
       await lockHouse(sql);
       const city = cityByCode(data.city);
       if (!city) fail("Unknown table");
+      const opponents = Math.max(1, Math.min(city.max - 1, data.opponents));
+      const seatsWanted = opponents + 1;
       const player = await ensure(sql, data.token, data.nickname);
       const code = `${CPU_LETTER[city.code] ?? "x"}${player.id.replace(/-/g, "").toLowerCase().slice(0, 12)}`;
       await sql`
         insert into poker_rooms (id, code, name, small_blind, big_blind, buy_in, max_seats, is_private, listed)
-        values (${code}, ${code}, ${city.name}, ${city.sb}, ${city.bb}, ${city.buyIn}, ${city.max}, true, false)
+        values (${code}, ${code}, ${city.name}, ${city.sb}, ${city.bb}, ${city.buyIn}, ${seatsWanted}, true, false)
         on conflict (code) do update set
           name = excluded.name,
           small_blind = excluded.small_blind,
@@ -1270,7 +1297,7 @@ export const joinComputer = createServerFn({ method: "POST" })
           is_private = true,
           listed = false
       `;
-      for (let seat = 0; seat < city.max; seat += 1) {
+      for (let seat = 0; seat < seatsWanted; seat += 1) {
         await sql`
           insert into poker_seats (room_id, seat_index, stack)
           values (${code}, ${seat}, 0)
@@ -1278,10 +1305,54 @@ export const joinComputer = createServerFn({ method: "POST" })
         `;
       }
       const room = await roomByCode(sql, code);
-      const seated = await loadSeats(sql, room.id);
-      const mine = seated.some((seat) => seat.player_id === player.id);
-      if (!mine && !seated.some((seat) => !seat.player_id)) {
-        const bot = seated.find((seat) => seat.is_bot && seat.player_id);
+      room.max_seats = seatsWanted;
+      let seated = await loadSeats(sql, room.id);
+      const bots = seated.filter((seat) => seat.is_bot && seat.player_id);
+      if (bots.length !== opponents) {
+        const live = await loadLive(sql, room.id);
+        if (live) {
+          for (const seat of live.seats) {
+            const back = num(seat.stack) + num(seat.total_commit);
+            await sql`
+              update poker_seats set stack = ${back}
+              where room_id = ${room.id} and seat_index = ${num(seat.seat_index)} and player_id = ${seat.player_id}
+            `;
+          }
+          await sql`
+            update poker_hands set status = 'complete', to_act = null, deadline = null
+            where id = ${live.row.id}
+          `;
+        }
+        seated = await loadSeats(sql, room.id);
+        const extras = seated.filter((seat) => seat.is_bot && seat.player_id).slice(opponents);
+        for (const seat of extras) {
+          if (!seat.player_id) continue;
+          await sql`
+            update poker_seats
+            set player_id = null, stack = 0, sitting_out = false, leaving = false
+            where room_id = ${room.id} and seat_index = ${seat.seat_index} and player_id = ${seat.player_id}
+          `;
+          if (seat.stack > 0) {
+            await sql`update poker_players set bankroll = bankroll + ${seat.stack} where id = ${seat.player_id}`;
+          }
+        }
+        const overflow = (await loadSeats(sql, room.id)).filter((seat) => seat.seat_index >= seatsWanted && seat.player_id);
+        for (const seat of overflow) {
+          if (!seat.player_id) continue;
+          await sql`
+            update poker_seats
+            set player_id = null, stack = 0, sitting_out = false, leaving = false
+            where room_id = ${room.id} and seat_index = ${seat.seat_index}
+          `;
+          if (seat.stack > 0 && !seat.is_bot) {
+            await sql`update poker_players set bankroll = bankroll + ${seat.stack} where id = ${seat.player_id}`;
+          }
+        }
+        await sql`delete from poker_seats where room_id = ${room.id} and seat_index >= ${seatsWanted}`;
+      }
+      const beforeSit = await loadSeats(sql, room.id);
+      if (!beforeSit.some((seat) => seat.player_id === player.id) && !beforeSit.some((seat) => !seat.player_id)) {
+        const bot = beforeSit.find((seat) => seat.is_bot && seat.player_id);
         if (bot?.player_id) {
           await sql`
             update poker_seats
@@ -1295,9 +1366,12 @@ export const joinComputer = createServerFn({ method: "POST" })
       }
       await seatHuman(sql, player, room, null);
       const open = await loadSeats(sql, room.id);
+      let filled = open.filter((seat) => seat.is_bot).length;
       for (const seat of open) {
-        if (seat.player_id) continue;
+        if (filled >= opponents) break;
+        if (seat.player_id || seat.seat_index >= seatsWanted) continue;
         await seatFreshBot(sql, room, seat.seat_index, CPU_NAMES[seat.seat_index % CPU_NAMES.length] ?? "Nash");
+        filled += 1;
       }
       await progress(sql, room.id);
       return { code };
