@@ -215,93 +215,68 @@ export function NameDialog({
   );
 }
 
-const RANKINGS: { name: string; cards: { card: string; muted?: boolean }[] }[] = [
-  { name: "Royal Flush", cards: ["Ad", "Kd", "Qd", "Jd", "Td"].map((card) => ({ card })) },
-  { name: "Straight\nFlush", cards: ["Js", "Ts", "9s", "8s", "7s"].map((card) => ({ card })) },
+const HANDS: { name: string; detail: string; cards: { card: string; muted?: boolean }[] }[] = [
+  { name: "Royal Flush", detail: "A to 10, all one suit", cards: ["Ad", "Kd", "Qd", "Jd", "Td"].map((card) => ({ card })) },
+  { name: "Straight Flush", detail: "Five in a row, one suit", cards: ["Js", "Ts", "9s", "8s", "7s"].map((card) => ({ card })) },
   {
     name: "Four of a Kind",
-    cards: [
-      { card: "9h" },
-      { card: "9c" },
-      { card: "9d" },
-      { card: "9s" },
-      { card: "Kh", muted: true },
-    ],
+    detail: "Four of the same rank",
+    cards: [{ card: "9h" }, { card: "9c" }, { card: "9d" }, { card: "9s" }, { card: "Kh", muted: true }],
   },
-  { name: "Full House", cards: ["Ah", "Ac", "Ad", "3s", "3h"].map((card) => ({ card })) },
-  { name: "Flush", cards: ["Kc", "Tc", "8c", "7c", "5c"].map((card) => ({ card })) },
-  { name: "Straight", cards: ["Th", "9c", "8d", "7s", "6h"].map((card) => ({ card })) },
+  { name: "Full House", detail: "Three of a kind and a pair", cards: ["Ah", "Ac", "Ad", "3s", "3h"].map((card) => ({ card })) },
+  { name: "Flush", detail: "Five of one suit", cards: ["Kc", "Tc", "8c", "7c", "5c"].map((card) => ({ card })) },
+  { name: "Straight", detail: "Five in a row, any suit", cards: ["Th", "9c", "8d", "7s", "6h"].map((card) => ({ card })) },
   {
-    name: "Three of a\nKind",
-    cards: [
-      { card: "7h" },
-      { card: "7d" },
-      { card: "7c" },
-      { card: "Qs", muted: true },
-      { card: "3h", muted: true },
-    ],
+    name: "Three of a Kind",
+    detail: "Three of the same rank",
+    cards: [{ card: "7h" }, { card: "7d" }, { card: "7c" }, { card: "Qs", muted: true }, { card: "3h", muted: true }],
   },
   {
-    name: "Two\nPair",
-    cards: [
-      { card: "Jh" },
-      { card: "Jc" },
-      { card: "5d" },
-      { card: "5s" },
-      { card: "7h", muted: true },
-    ],
+    name: "Two Pair",
+    detail: "Two different pairs",
+    cards: [{ card: "Jh" }, { card: "Jc" }, { card: "5d" }, { card: "5s" }, { card: "7h", muted: true }],
   },
   {
     name: "Pair",
-    cards: [
-      { card: "Ah" },
-      { card: "Ac" },
-      { card: "Kd", muted: true },
-      { card: "Js", muted: true },
-      { card: "7h", muted: true },
-    ],
+    detail: "Two of the same rank",
+    cards: [{ card: "Ah" }, { card: "Ac" }, { card: "Kd", muted: true }, { card: "Js", muted: true }, { card: "7h", muted: true }],
   },
   {
-    name: "High\nCard",
-    cards: [
-      { card: "Kh" },
-      { card: "Qd", muted: true },
-      { card: "8c", muted: true },
-      { card: "7h", muted: true },
-      { card: "2s", muted: true },
-    ],
+    name: "High Card",
+    detail: "Highest card wins",
+    cards: [{ card: "Kh" }, { card: "Qd", muted: true }, { card: "8c", muted: true }, { card: "7h", muted: true }, { card: "2s", muted: true }],
   },
 ];
 
 export function HandRankings({ onClose }: { onClose: () => void }) {
   return (
-    <div className="rank-gate" role="dialog" aria-modal="true" aria-labelledby="rank-title" onClick={onClose}>
-      <div className="rank-sheet" onClick={(event) => event.stopPropagation()}>
-        <header className="rank-head">
-          <div>
-            <h2 id="rank-title">Hand Rankings</h2>
-            <div className="rule-short" />
-          </div>
-          <button type="button" className="rank-x" onClick={onClose} aria-label="Close">
-            ×
+    <div className="rank-gate" role="dialog" aria-modal="true" aria-labelledby="rank-title">
+      <div className="rank-sheet hands">
+        <header className="hands-head">
+          <button type="button" className="rank-back" onClick={onClose} aria-label="Back">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 5L8 12l7 7" />
+            </svg>
           </button>
+          <h2 id="rank-title">Hand Rankings</h2>
         </header>
-        <p className="rank-end">▲ BEST</p>
-        {RANKINGS.map((row, index) => (
-          <div key={row.name}>
-            <div className="rank-row">
-              <span className="rank-no">{index + 1}</span>
-              <span className="rank-name">{row.name}</span>
+        <p className="hands-note">Strongest first. Faded cards don't count.</p>
+        <div className="hands-list">
+          {HANDS.map((row, index) => (
+            <article key={row.name} className={index === 0 ? "hands-row lead" : "hands-row"}>
+              <span className="hands-no">{index + 1}</span>
+              <div className="hands-copy">
+                <b>{row.name}</b>
+                <span>{row.detail}</span>
+              </div>
               <span className="rank-cards">
                 {row.cards.map((c) => (
-                  <PlayingCard key={`${c.card}-${c.muted ? "m" : "f"}`} size="mini" card={c.card} muted={c.muted} />
+                  <PlayingCard key={`${row.name}-${c.card}-${c.muted ? "m" : "f"}`} size="mini" card={c.card} muted={c.muted} />
                 ))}
               </span>
-            </div>
-            <div className="hairline" />
-          </div>
-        ))}
-        <p className="rank-end weak">▼ WEAKEST</p>
+            </article>
+          ))}
+        </div>
       </div>
     </div>
   );

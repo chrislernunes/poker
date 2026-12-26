@@ -1,5 +1,3 @@
-import { useId } from "react";
-import { AVATAR_MARKUP } from "./avatar-markup";
 import type { AvatarId } from "@/lib/poker/format";
 
 const LABEL: Record<AvatarId, string> = {
@@ -15,6 +13,44 @@ const LABEL: Record<AvatarId, string> = {
   noor: "Noor",
   omar: "Omar",
   henrik: "Henrik",
+  leo: "Leo",
+  ava: "Ava",
+  daniel: "Daniel",
+  lina: "Lina",
+  ravi: "Ravi",
+  priya: "Priya",
+  hugo: "Hugo",
+  chloe: "Chloe",
+  mateo: "Mateo",
+  yuki: "Yuki",
+  kofi: "Kofi",
+  amara: "Amara",
+  jonas: "Jonas",
+  elena: "Elena",
+  amir: "Amir",
+  nadia: "Nadia",
+  theo: "Theo",
+  freya: "Freya",
+  luca: "Luca",
+  camila: "Camila",
+  idris: "Idris",
+  zoya: "Zoya",
+  nikhil: "Nikhil",
+  ines: "Ines",
+  felix: "Felix",
+  maya: "Maya",
+  andre: "Andre",
+  layla: "Layla",
+  hiro: "Hiro",
+  sana: "Sana",
+  samir: "Samir",
+  clara: "Clara",
+  oscar: "Oscar",
+  ada: "Ada",
+  tariq: "Tariq",
+  ruby: "Ruby",
+  mira: "Mira",
+  tara: "Tara",
 };
 
 export function avatarLabel(id: AvatarId): string {
@@ -24,26 +60,21 @@ export function avatarLabel(id: AvatarId): string {
 export function Portrait({
   id,
   size = 48,
-  ring = true,
+  ring = false,
 }: {
   id: AvatarId;
   size?: number;
   ring?: boolean;
 }) {
-  const uid = useId().replace(/:/g, "");
-  const raw = AVATAR_MARKUP[id] ?? AVATAR_MARKUP.arjun ?? "";
-  const html = raw
-    .replace(/\bid="([^"]+)"/g, (_, token: string) => `id="${uid}${token}"`)
-    .replace(/url\(#([^)]+)\)/g, (_, token: string) => `url(#${uid}${token})`);
   return (
-    <svg
+    <img
+      src={`/avatars/${id}.png`}
       width={size}
       height={size}
-      viewBox="0 0 100 100"
-      role="img"
+      alt=""
+      draggable={false}
       aria-label={`${LABEL[id]} portrait`}
       className={ring ? "portrait ring" : "portrait"}
-      dangerouslySetInnerHTML={{ __html: html }}
     />
   );
 }

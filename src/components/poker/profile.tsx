@@ -114,8 +114,8 @@ export function ProfileScreen() {
                 <Portrait id={id} size={44} ring={id === look.avatar} />
               </button>
             ))}
-            <button type="button" className="more-avatars" aria-label="See all 12 avatars" onClick={() => setAllAvatars(true)}>
-              +7
+            <button type="button" className="more-avatars" aria-label="See all avatars" onClick={() => setAllAvatars(true)}>
+              All
             </button>
           </div>
         </section>

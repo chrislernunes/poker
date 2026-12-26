@@ -113,21 +113,7 @@ export function tidyName(name: string): string | null {
 export type Cloth = ClothId;
 export type FontStyle = "classic" | "modern" | "royal";
 export type Appearance = "dark" | "light";
-export type AvatarId =
-  | "arjun"
-  | "marcus"
-  | "viktor"
-  | "meera"
-  | "sofia"
-  | "zara"
-  | "kenji"
-  | "rafael"
-  | "isla"
-  | "noor"
-  | "omar"
-  | "henrik";
-
-export const AVATAR_IDS: AvatarId[] = [
+export const AVATAR_IDS = [
   "arjun",
   "marcus",
   "viktor",
@@ -140,7 +126,47 @@ export const AVATAR_IDS: AvatarId[] = [
   "noor",
   "omar",
   "henrik",
-];
+  "leo",
+  "ava",
+  "daniel",
+  "lina",
+  "ravi",
+  "priya",
+  "hugo",
+  "chloe",
+  "mateo",
+  "yuki",
+  "kofi",
+  "amara",
+  "jonas",
+  "elena",
+  "amir",
+  "nadia",
+  "theo",
+  "freya",
+  "luca",
+  "camila",
+  "idris",
+  "zoya",
+  "nikhil",
+  "ines",
+  "felix",
+  "maya",
+  "andre",
+  "layla",
+  "hiro",
+  "sana",
+  "samir",
+  "clara",
+  "oscar",
+  "ada",
+  "tariq",
+  "ruby",
+  "mira",
+  "tara",
+] as const;
+
+export type AvatarId = (typeof AVATAR_IDS)[number];
 
 const CLOTH = "poker.cloth";
 const FONT = "poker.font";
