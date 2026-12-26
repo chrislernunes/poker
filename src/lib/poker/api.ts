@@ -679,6 +679,13 @@ async function progress(sql: Sql, roomId: string) {
       cardsTo(hand.board) !== cardsTo(original.board);
     if (moved) {
       await persist(sql, live.row.id, hand);
+      if (!hand.settled && (hand.stage !== original.stage || cardsTo(hand.board) !== cardsTo(original.board))) {
+        await sql`
+          update poker_hands set deadline = ${new Date(Date.now() + BOT_THINK_MS).toISOString()}
+          where id = ${live.row.id}
+        `;
+        return;
+      }
       if (hand.settled) continue;
     }
     const actorNow = hand.toAct == null ? null : hand.seats.find((s) => s.seat === hand.toAct);

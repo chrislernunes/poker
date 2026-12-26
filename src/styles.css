@@ -2009,9 +2009,10 @@
 .table-screen {
   height: 100dvh;
   min-height: 100dvh;
-  background: #050505;
-  display: grid;
-  place-items: center;
+  width: 100%;
+  background: #000;
+  display: flex;
+  justify-content: center;
   overflow: hidden;
   color: #f4efe2;
 }
@@ -2020,20 +2021,22 @@
   font-family: var(--display), "Cormorant Garamond", serif;
   font-size: 22px;
   color: #d1d1d6;
+  text-align: center;
+  padding-top: 40vh;
 }
-
-.table-fit { position: relative; flex: none; }
 .table-board {
-  width: 390px;
-  height: 844px;
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: top left;
-  background: #050505;
+  width: 100%;
+  max-width: 480px;
+  height: 100dvh;
+  position: relative;
+  left: auto;
+  top: auto;
+  margin: 0 auto;
+  background: #000;
   font-family: var(--display), "Cormorant Garamond", serif;
   color: #f4efe2;
   font-variant-numeric: lining-nums;
+  overflow: hidden;
 }
 
 .dealer-pill {
@@ -3470,7 +3473,7 @@ html, body, .replica-body, .room-stack, .social-body, .thread, .sheet-card, .inv
 .replica[data-appearance="light"] .city-card,
 .replica[data-appearance="light"] .city-card h2 { color: #f4efe2; }
 
-html { zoom: 0.9; }
+html { background: #000; }
 
 .social-body,
 .replica-body {
@@ -4196,6 +4199,125 @@ html { zoom: 0.9; }
 .table-board .dock,
 .table-board .dock * {
   pointer-events: auto;
+}
+
+.felt-round {
+  left: 50%;
+  top: 92px;
+  width: min(84vw, 430px);
+  height: min(84vw, 430px);
+  transform: translateX(-50%);
+}
+.street {
+  position: absolute;
+  left: 50%;
+  top: 28%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  z-index: 4;
+  width: max-content;
+}
+.street-card,
+.street-ghost {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+}
+.street-ghost {
+  width: 48px;
+  height: 68px;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.5);
+  box-sizing: border-box;
+  background: transparent;
+}
+.pot-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40%;
+  text-align: center;
+  z-index: 4;
+  color: #f6f1e6;
+  font-family: "Cormorant Garamond", serif;
+  font-weight: 600;
+  font-size: 28px;
+  pointer-events: none;
+}
+.seat {
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+}
+.seat-cards {
+  display: flex;
+  gap: 4px;
+  margin-bottom: -6px;
+  z-index: 2;
+}
+.seat-pill {
+  position: relative;
+  width: 150px;
+  height: 46px;
+  padding: 0 12px 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 23px;
+  background: rgba(18, 18, 20, 0.9);
+  color: #f4efe2;
+  font: 600 13px Inter, sans-serif;
+  z-index: 3;
+}
+.seat-pill.dim { opacity: 0.45; }
+.seat-pill .opp-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+}
+.seat .puck {
+  position: absolute;
+  left: 28px;
+  top: 34px;
+  width: 22px;
+  height: 22px;
+  background: #f4efe2;
+  color: #1a140c;
+}
+.seat .seat-said {
+  position: static;
+  margin-top: 2px;
+  font: 500 12px Inter, sans-serif;
+  color: #f4efe2;
+}
+.my-cards {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translateX(-50%);
+  display: flex;
+  z-index: 5;
+}
+.my-cards .pcard:first-child { margin-right: -28px; }
+.tbl-top { z-index: 8; }
+.dock {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0), #000 18px);
 }
 
 

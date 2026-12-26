@@ -16,20 +16,6 @@ import { CityArt } from "./city-art";
 import { Portrait } from "./avatars";
 import type { CityCode } from "@/lib/poker/cities";
 
-function useBoardScale() {
-  const [scale, setScale] = useState(1);
-  useEffect(() => {
-    const fit = () => {
-      const next = Math.min(1.15, window.innerWidth / 390, window.innerHeight / 844);
-      setScale(Number.isFinite(next) && next > 0 ? next : 1);
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, []);
-  return scale;
-}
-
 function applyOptimistic(
   view: TableView,
   kind: "fold" | "check" | "call" | "raiseTo",
@@ -79,44 +65,35 @@ function applyOptimistic(
   };
 }
 
-const BOXES: Record<number, { l: number; t: number }[]> = {
-  1: [{ l: 120, t: 92 }],
+const SPOTS: Record<number, { x: string; y: string }[]> = {
+  1: [{ x: "50%", y: "20%" }],
   2: [
-    { l: 16, t: 148 },
-    { l: 214, t: 148 },
+    { x: "22%", y: "26%" },
+    { x: "78%", y: "26%" },
   ],
   3: [
-    { l: 16, t: 168 },
-    { l: 115, t: 54 },
-    { l: 214, t: 168 },
+    { x: "50%", y: "15%" },
+    { x: "20%", y: "30%" },
+    { x: "80%", y: "30%" },
   ],
   4: [
-    { l: 16, t: 112 },
-    { l: 214, t: 112 },
-    { l: 16, t: 196 },
-    { l: 214, t: 196 },
-  ],
-  6: [
-    { l: 115, t: 48 },
-    { l: 8, t: 104 },
-    { l: 222, t: 104 },
-    { l: 8, t: 168 },
-    { l: 222, t: 168 },
-    { l: 115, t: 214 },
+    { x: "22%", y: "22%" },
+    { x: "78%", y: "22%" },
+    { x: "20%", y: "38%" },
+    { x: "80%", y: "38%" },
   ],
   5: [
-    { l: 121, t: 148 },
-    { l: 6, t: 214 },
-    { l: 228, t: 204 },
-    { l: 6, t: 312 },
-    { l: 214, t: 318 },
+    { x: "50%", y: "14%" },
+    { x: "16%", y: "26%" },
+    { x: "84%", y: "26%" },
+    { x: "16%", y: "40%" },
+    { x: "84%", y: "40%" },
   ],
 };
 
 export function TableScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const look = useLook();
-  const scale = useBoardScale();
   const [clock, setClock] = useState("");
   const [view, setView] = useState<TableView | null>(null);
   const [error, setError] = useState("");
@@ -134,7 +111,8 @@ export function TableScreen({ code }: { code: string }) {
   useEffect(() => {
     const tick = () => {
       const now = new Date();
-      setClock(`${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`);
+      const hour = now.getHours() % 12 || 12;
+      setClock(`${hour}:${String(now.getMinutes()).padStart(2, "0")}`);
     };
     tick();
     const id = window.setInterval(tick, 10000);
@@ -239,7 +217,6 @@ export function TableScreen({ code }: { code: string }) {
 
   const skin = tableSkin(view?.name ?? "");
   const boardStyle = {
-    transform: `scale(${scale})`,
     "--stripe-a": skin.backA,
     "--stripe-b": skin.backB,
     "--stripe-angle": `${skin.angle}deg`,
@@ -260,7 +237,7 @@ export function TableScreen({ code }: { code: string }) {
   const opponents = view.seats
     .filter((seat) => !seat.empty && !seat.isHero)
     .sort((a, b) => ((a.seat - (heroSeat ?? 0) + max) % max) - ((b.seat - (heroSeat ?? 0) + max) % max));
-  const boxes = BOXES[opponents.length] ?? BOXES[Math.min(6, Math.max(1, opponents.length))] ?? BOXES[1]!;
+  const spots = SPOTS[opponents.length] ?? SPOTS[1]!;
   const yourTurn = Boolean(view.hand?.yourTurn && legal);
   const hole = hero?.hole ?? null;
   const showFaces = view.hand?.stage === "showdown" || view.hand?.stage === "complete";
@@ -278,8 +255,7 @@ export function TableScreen({ code }: { code: string }) {
 
   return (
     <main className="table-screen" data-font={look.font}>
-      <div className="table-fit" style={{ width: 390 * scale, height: 844 * scale }}>
-        <div className="table-board" style={boardStyle}>
+      <div className="table-board" style={boardStyle}>
           <header className="tbl-top">
             <button className="menu-hit" aria-label="Menu" onClick={() => setMenu((open) => !open)}>
               ⋯
@@ -369,33 +345,34 @@ export function TableScreen({ code }: { code: string }) {
             {skin.art ? <CityArt code={skin.art} /> : null}
           </div>
 
-          {view.hand ? (
-            <div className="pot-read">
-              Pot {fmt(view.hand.pot)}
-            </div>
-          ) : null}
-          <div className="board-row">
+          {view.hand ? <div className="pot-label">Pot {fmt(view.hand.pot)}</div> : null}
+          <div className="street">
             {Array.from({ length: 5 }, (_, index) => {
               const card = view.hand?.board[index];
               return card ? (
-                <span key={card} className="board-slot">
+                <span key={card} className="street-card">
                   <PlayingCard card={card} size="board" />
                 </span>
               ) : (
-                <span key={`empty-${index}`} className="board-ghost" />
+                <span key={`empty-${index}`} className="street-ghost" />
               );
             })}
           </div>
 
           {opponents.map((seat, index) => {
-            const box = boxes[index] ?? boxes[0]!;
-            const onRight = box.l > 180;
+            const spot = spots[index] ?? spots[0]!;
             const showCards = view.hand && !seat.folded && !seat.sittingOut && (index === 0 || index === opponents.length - 1);
             const reveal = Boolean(seat.hole && showFaces);
             const said = saidWord(seat.lastAction);
             return (
-              <div key={seat.seat}>
-                <div className={seat.folded ? `opp dim${onRight ? " right" : ""}` : `opp${onRight ? " right" : ""}`} style={{ left: box.l, top: box.t }}>
+              <div key={seat.seat} className="seat" style={{ left: spot.x, top: spot.y }}>
+                {showCards ? (
+                  <div className="seat-cards">
+                    <PlayingCard size="hole" back={!reveal} card={reveal ? seat.hole?.[0] : undefined} rotate={-8} />
+                    <PlayingCard size="hole" back={!reveal} card={reveal ? seat.hole?.[1] : undefined} rotate={8} />
+                  </div>
+                ) : null}
+                <div className={seat.folded ? "seat-pill dim" : "seat-pill"}>
                   <span className="opp-mark">
                     <Portrait id={portraitForName(seat.nickname)} size={40} ring={false} />
                   </span>
@@ -404,39 +381,17 @@ export function TableScreen({ code }: { code: string }) {
                     <b>{fmt(seat.stack)}</b>
                   </span>
                 </div>
-                {showCards ? (
-                  <>
-                    <span className="hole-slot" style={{ left: box.l + (onRight ? 78 : 46), top: box.t - 34 }}>
-                      <PlayingCard size="hole" back={!reveal} card={reveal ? seat.hole?.[0] : undefined} rotate={-8} />
-                    </span>
-                    <span className="hole-slot" style={{ left: box.l + (onRight ? 100 : 68), top: box.t - 34 }}>
-                      <PlayingCard size="hole" back={!reveal} card={reveal ? seat.hole?.[1] : undefined} rotate={8} />
-                    </span>
-                  </>
-                ) : null}
-                {seat.isDealer ? (
-                  <span className="puck" style={{ left: onRight ? box.l - 8 : box.l + 28, top: box.t + 36 }}>
-                    D
-                  </span>
-                ) : null}
-                {said ? (
-                  <span className="seat-said" style={{ left: box.l + (onRight ? 20 : 48), top: box.t + 50 }}>
-                    {said}
-                  </span>
-                ) : null}
+                {seat.isDealer ? <span className="puck">D</span> : null}
+                {said ? <span className="seat-said">{said}</span> : null}
               </div>
             );
           })}
 
           {hole ? (
-            <>
-              <span className="hero-slot" style={{ left: 92, top: 408 }}>
-                <PlayingCard card={hole[0]} size="hero" rotate={-8} />
-              </span>
-              <span className="hero-slot" style={{ left: 176, top: 416 }}>
-                <PlayingCard card={hole[1]} size="hero" rotate={8} />
-              </span>
-            </>
+            <div className="my-cards">
+              <PlayingCard card={hole[0]} size="hero" rotate={-8} />
+              <PlayingCard card={hole[1]} size="hero" rotate={8} />
+            </div>
           ) : null}
           <div className="dock">
             <div className={yourTurn ? "turn-read" : "turn-read wide"}>
@@ -546,8 +501,6 @@ export function TableScreen({ code }: { code: string }) {
             ) : null}
           </div>
         </div>
-      </div>
-
       {askSeat != null ? (
         <NameDialog
           initial={savedName()}
