@@ -66,7 +66,7 @@ function applyOptimistic(
 }
 
 const SPOTS: Record<number, { x: string; y: string }[]> = {
-  1: [{ x: "50%", y: "6%" }],
+  1: [{ x: "50%", y: "14%" }],
   2: [
     { x: "22%", y: "26%" },
     { x: "78%", y: "26%" },
@@ -94,7 +94,6 @@ const SPOTS: Record<number, { x: string; y: string }[]> = {
 export function TableScreen({ code }: { code: string }) {
   const navigate = useNavigate();
   const look = useLook();
-  const [clock, setClock] = useState("");
   const [view, setView] = useState<TableView | null>(null);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
@@ -108,16 +107,20 @@ export function TableScreen({ code }: { code: string }) {
   const busy = useRef(false);
   const seen = useRef("");
 
+  const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
+    const due = view?.hand?.deadline ? Date.parse(view.hand.deadline) : 0;
     const tick = () => {
-      const now = new Date();
-      const hour = now.getHours() % 12 || 12;
-      setClock(`${hour}:${String(now.getMinutes()).padStart(2, "0")}`);
+      if (!due) {
+        setLeft(null);
+        return;
+      }
+      setLeft(Math.max(0, Math.min(20, Math.ceil((due - Date.now()) / 1000))));
     };
     tick();
-    const id = window.setInterval(tick, 10000);
+    const id = window.setInterval(tick, 200);
     return () => window.clearInterval(id);
-  }, []);
+  }, [view?.hand?.deadline]);
 
   useEffect(() => {
     let stop = false;
@@ -266,7 +269,7 @@ export function TableScreen({ code }: { code: string }) {
               </strong>
               <span>{view.name}</span>
             </div>
-            <time className="tbl-clock">{clock}</time>
+            <time className={left != null && left <= 5 ? "tbl-clock low" : "tbl-clock"}>{left == null ? "" : left}</time>
           </header>
           {error ? <p className="table-error">{error}</p> : null}
           {menu ? (
@@ -341,6 +344,7 @@ export function TableScreen({ code }: { code: string }) {
             </>
           ) : null}
 
+          <div className="table-mid">
           <div className="felt-stage">
             <div className="felt-round" style={{ background: skin.felt }}>
               {skin.art ? <CityArt code={skin.art} /> : null}
@@ -391,6 +395,7 @@ export function TableScreen({ code }: { code: string }) {
                 <PlayingCard card={hole[1]} size="hero" rotate={8} />
               </div>
             ) : null}
+          </div>
           </div>
           <div className="dock">
             <div className={yourTurn ? "turn-read" : "turn-read wide"}>

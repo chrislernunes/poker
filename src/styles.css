@@ -4344,7 +4344,85 @@ html { background: #000; }
   z-index: 5;
 }
 .my-cards .pcard:first-child { margin-right: -28px; }
-.tbl-top { z-index: 8; }
+.tbl-top {
+  position: relative;
+  left: auto;
+  right: auto;
+  top: auto;
+  height: 56px;
+  flex: none;
+  display: grid;
+  grid-template-columns: 48px 1fr 36px;
+  align-items: center;
+  padding: 0 14px;
+  z-index: 8;
+}
+.tbl-clock {
+  text-align: right;
+  font: 600 16px Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #f4efe2;
+}
+.tbl-clock.low { color: #e25b5b; }
+.table-mid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+.felt-stage {
+  position: relative;
+  width: min(88cqmin, 360px);
+  height: min(88cqmin, 360px);
+  margin: 0 auto;
+  flex: none;
+}
+.felt-stage .street {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 250px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(5, 46px);
+  justify-content: center;
+  gap: 5px;
+  z-index: 4;
+}
+.felt-stage .street-card,
+.felt-stage .street-ghost {
+  position: relative;
+  display: block;
+  width: 46px;
+  height: 64px;
+}
+.felt-stage .street .pcard {
+  position: relative;
+  width: 46px;
+  height: 64px;
+  margin: 0;
+}
+.seat .puck {
+  position: absolute;
+  left: -6px;
+  bottom: 8px;
+  top: auto;
+  width: 22px;
+  height: 22px;
+  background: #f4efe2;
+  color: #1a140c;
+}
+.seat .seat-said {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 58%;
+  margin: 0;
+  white-space: nowrap;
+  font: 500 12px Inter, sans-serif;
+  color: #f4efe2;
+}
 .dock {
   left: 0;
   right: 0;
