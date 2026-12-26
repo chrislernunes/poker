@@ -51,11 +51,12 @@ export function GroupScreen({ id }: { id: string }) {
             <More />
           </button>
         </header>
+        <div className="social-body">
         <div className="panel group-hero" style={{ background: `linear-gradient(135deg, ${group.color}, #160b24)` }}>
           <span className="group-mark big" style={{ background: "#ffffff1f" }}>
             {group.name.slice(0, 1)}
           </span>
-          <div>
+          <div className="group-copy">
             <strong>{group.name}</strong>
             <em>{group.about}</em>
           </div>
@@ -108,6 +109,7 @@ export function GroupScreen({ id }: { id: string }) {
               </span>
             </button>
           ))}
+        </div>
         </div>
       </main>
     );

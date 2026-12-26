@@ -3003,7 +3003,29 @@
   padding: 20px;
   background: linear-gradient(135deg, #43206b, #160b24);
 }
+.group-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.group-copy strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.group-copy em {
+  display: block;
+  margin-top: 2px;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 15px;
+  color: #f4efe2d0;
+}
 .group-mark.big { width: 96px; height: 96px; font-size: 36px; background: #ffffff1f; }
+.phone.replica.social .social-body { padding-bottom: 36px; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; gap: 12px; }
 .switch-row span { font-weight: 600; }
 .switch-row i { display: block; font-weight: 400; font-size: 13px; color: #a4a8b8; font-style: normal; }
