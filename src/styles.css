@@ -4117,28 +4117,52 @@ html { background: #000; }
   justify-content: space-between;
 }
 .id-card .id-name {
-  display: inline-grid;
-  grid-template-columns: auto auto;
+  display: inline-flex !important;
   align-items: center;
-  justify-content: start;
-  gap: 2px;
+  justify-content: center;
+  gap: 4px;
   width: max-content;
-  max-width: calc(100% - 16px);
-  margin: 6px auto 0;
-  padding: 0;
+  max-width: calc(100% - 24px);
+  margin: 8px auto 0;
+  padding: 0 !important;
+}
+.id-card .name-slot {
+  display: inline-grid;
+  min-width: 0;
+}
+.id-card .name-slot > .id-sizer,
+.id-card .name-slot > input {
+  grid-area: 1 / 1;
+  font-family: "Cormorant Garamond", serif;
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1.1;
+  white-space: pre;
+}
+.id-card .id-sizer {
+  visibility: hidden;
+  width: auto;
+  height: auto;
+  padding: 0 1px;
 }
 .id-card .id-name input {
-  min-width: 0;
   width: 100%;
-  padding: 0;
+  min-width: 0;
+  max-width: none;
+  height: 40px;
+  padding: 0 1px;
   text-align: left;
+  box-sizing: content-box;
 }
-.id-card .id-name .pencil {
-  width: 22px;
-  height: 22px;
+.id-card .pencil {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
   padding: 0;
   margin: 0;
   background: transparent;
+  border: 0;
 }
 .dock .act:disabled { opacity: 0.4; }
 .dock .chip-row { gap: 8px; }

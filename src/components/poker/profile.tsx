@@ -71,25 +71,27 @@ export function ProfileScreen() {
           <Portrait id={look.avatar} size={72} />
         </span>
         <div className="id-name">
-          <span className="id-sizer">{name || "Name"}</span>
-          <input
-            ref={nameRef}
-            aria-label="Username"
-            value={name}
-            maxLength={14}
-            autoComplete="nickname"
-            disabled={busy}
-            onChange={(event) => {
-              setName(event.target.value);
-              setError("");
-            }}
-            onBlur={() => void save()}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.currentTarget.blur();
-              }
-            }}
-          />
+          <span className="name-slot">
+            <span className="id-sizer">{name || "Name"}</span>
+            <input
+              ref={nameRef}
+              aria-label="Username"
+              value={name}
+              maxLength={14}
+              autoComplete="nickname"
+              disabled={busy}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError("");
+              }}
+              onBlur={() => void save()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+          </span>
           <button type="button" className="pencil" aria-label="Edit username" onClick={() => nameRef.current?.focus()}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f4efe2" strokeWidth="1.7" aria-hidden="true">
               <path d="M4 20h4l10-10-4-4L4 16z" />
