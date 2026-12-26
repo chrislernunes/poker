@@ -129,7 +129,7 @@ export function TableScreen({ code }: { code: string }) {
       try {
         const next = await fetchTable({ data: { ...session(), code } });
         if (!stop) {
-          const sig = JSON.stringify(next);
+          const sig = `${next.hand?.stage ?? ""}:${next.hand?.pot ?? 0}:${next.hand?.yourTurn ?? false}:${next.hand?.deadline ?? ""}:${next.hand?.board?.join("") ?? ""}:${next.hand?.message ?? ""}:${next.seats.map((seat) => `${seat.stack}:${seat.lastAction}:${seat.folded}`).join(",")}`;
           if (sig !== seen.current) {
             seen.current = sig;
             setView(next);
@@ -141,7 +141,7 @@ export function TableScreen({ code }: { code: string }) {
       }
     };
     void tick();
-    const id = window.setInterval(() => void tick(), 450);
+    const id = window.setInterval(() => void tick(), 1000);
     return () => {
       stop = true;
       window.clearInterval(id);
@@ -399,16 +399,18 @@ export function TableScreen({ code }: { code: string }) {
               <div className="hero-line">
                 <div className="hero-id">
                   <Portrait id={look.avatar} size={44} />
-                  <span className="hero-name">
-                    {view.you.nickname || "You"}
-                    <b>{fmt(view.you.stack)}</b>
-                  </span>
-                  {hole ? (
-                    <span className="hero-holes">
-                      <PlayingCard card={hole[0]} size="hero" rotate={-8} />
-                      <PlayingCard card={hole[1]} size="hero" rotate={8} />
+                  <span className="hero-meta">
+                    <span className="hero-name">
+                      {view.you.nickname || "You"}
+                      <b>{fmt(view.you.stack)}</b>
                     </span>
-                  ) : null}
+                    {hole ? (
+                      <span className="hero-holes">
+                        <PlayingCard card={hole[0]} size="hero" />
+                        <PlayingCard card={hole[1]} size="hero" />
+                      </span>
+                    ) : null}
+                  </span>
                 </div>
                 {yourTurn && legal?.minTo != null ? (
                   <div className="chip-row">

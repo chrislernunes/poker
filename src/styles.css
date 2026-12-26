@@ -4083,20 +4083,59 @@ html { background: #000; }
   justify-content: space-between;
   gap: 8px;
 }
-.dock .hero-id { gap: 8px; min-width: 0; }
+.dock .hero-id {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hero-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
 .hero-holes {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  flex: none;
-  margin-left: 4px;
+  gap: 6px;
+  margin: 0;
 }
-.hero-holes .pcard {
-  width: 40px;
-  height: 56px;
+.hero-holes .pcard,
+.hero-holes .pcard.hero {
+  width: 44px;
+  height: 62px;
+  margin: 0;
 }
-.hero-holes .pcard.hero b { font-size: 18px; }
-.hero-holes .pcard.hero span { font-size: 16px; }
-.hero-holes .pcard:first-child { margin-right: -16px; }
+.hero-holes .pcard:first-child { margin-right: 0; }
+.id-card .id-name {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: start;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 6px auto 0;
+  padding: 0;
+}
+.id-card .id-name input {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+}
+.id-card .id-name .pencil {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+}
 .dock .act:disabled { opacity: 0.4; }
 .dock .chip-row { gap: 8px; }
 .dock .chip-btn { width: 52px; height: 52px; }
@@ -4403,14 +4442,18 @@ html { background: #000; }
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  overflow: hidden;
+  padding-top: 2px;
 }
 .felt-stage {
   position: relative;
-  width: min(74vw, 320px);
-  height: min(74vw, 320px);
-  max-height: calc(100svh - 300px);
+  height: 100%;
+  width: auto;
+  aspect-ratio: 1;
+  max-width: min(76vw, 320px);
+  max-height: min(76vw, 320px);
   margin: 0 auto;
   flex: none;
 }
@@ -4443,11 +4486,14 @@ html { background: #000; }
 .seat-pill .opp-copy b { font-size: 13px; }
 .seat .puck {
   position: absolute;
-  left: -6px;
-  bottom: 8px;
-  top: auto;
-  width: 22px;
-  height: 22px;
+  left: auto;
+  right: -2px;
+  top: -8px;
+  bottom: auto;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  z-index: 6;
   background: #f4efe2;
   color: #1a140c;
 }
