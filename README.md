@@ -1,3 +1,5 @@
+<div align="center">
+
 # POKER
 
 A mobile-first poker web app with city-themed tables, computer opponents and friends.
