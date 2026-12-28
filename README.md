@@ -46,4 +46,4 @@ More cities are waiting further down the lobby.
 
 ## Author
 
-**Chrisler Nunes** · [chrisler.xyz](https://chrisler.xyz) · [@chrislernunes](https://github.com/chrislernunes)
+**Chrisler Nunes** · [chrisler.xyz](https://chrisler.xyz)
